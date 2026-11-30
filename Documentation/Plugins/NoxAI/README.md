@@ -141,12 +141,13 @@ Comprehensive diagnostic logging, API payload interception, and chat trace inspe
 
 ## Performance & In-Memory Caching
 
-- Follows the MADTOM Telemetry `Journal Logs` memory architecture.
-- **Dual Tier Caching**:
-  1. *Log & API Chunk Cache*: Stores zstd-compressed blocks, decoding records on demand only for currently visible rows in the viewport.
-  2. *Streamed State & Telemetry Cache*: In-memory numeric metric rings with LTTB downsampling.
+- Follows the MADTOM Telemetry `Journal Logs` memory architecture (`LogChunkCache`).
+- **Separate Zstd Cache Tiers** (configurable in **Settings → Performance & Caches**, monitored live in **Zstd Diagnostics**):
+  1. *Chat Explorer Zstd Cache (`NoxChatExplorerCache`)*: Dedicated Zstd block cache for the **Chats** workspace. Merges up to 128 chronological calls (up to 12 MiB raw plaintext) of the same chat—including pre-parsed turns and trace events—into unified Zstd blocks using a 16 MiB sliding window and Long-Distance Matching (LDM), while separating and SHA-256 deduplicating binary image attachments. Inactive chats retain zero uncompressed strings, `ParsedTurnItemModel` trees, or decoded `Bitmap`s on the heap. Bounded by configurable **Limit (MiB)** (default `64` MiB) and **Top X Chats** (default `10` chats), evicting oldest entries first.
+  2. *Log & Raw API Chunk Caches (`LogChunkCache` & `NoxApiCallChunkCache`)*: Stores zstd-compressed blocks for live/spooled logs and Raw API inspection, relocating upgraded full payloads out of summary-only chunks into merged full-payload Zstd blocks and decoding records on demand only for active viewports.
+  3. *Streamed State & Telemetry Cache (`TelemetryHistoryCache`)*: In-memory numeric metric rings and stored query blocks with LTTB downsampling.
 - **Diagnostics & Stress Testing**:
-  - Live Cache Size (MiB) and Decoded Chunk gauges.
+  - Live Zstd Diagnostics modal & popup (`Memory · log chunk cache`, `Memory · raw api call cache`, `Memory · chat explorer cache`, `Memory · live history`, `Memory · stored queries`, `Memory · total`) displaying compressed vs. decoded sizes, compression ratios, active/evicted chat counts, and memory quotas.
   - `Force GC Collect` trigger for garbage collection benchmarking.
   - `Force Load (Stress Test)` generating simulated zstd chunk streams for memory pressure verification.
 - **Zero Overhead When Disconnected**: If no MADTOM Studio client is connected, the Python backend disables all telemetry samplers and intercepts; the Go daemon flushes ring buffers to 0 bytes.

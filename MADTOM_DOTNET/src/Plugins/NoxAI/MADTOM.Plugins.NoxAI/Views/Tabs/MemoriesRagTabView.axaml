@@ -62,7 +62,7 @@
                                                                 CornerRadius="4"
                                                                 Padding="5,1"
                                                                 IsVisible="{Binding HasChatId}">
-                                                            <TextBlock Text="{Binding ChatIdDisplay}" FontSize="9" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                            <SelectableTextBlock Text="{Binding ChatIdDisplay}" FontSize="9" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}"/>
                                                         </Border>
                                                     </StackPanel>
                                                     <Button Grid.Row="0" Grid.Column="1"
@@ -343,15 +343,15 @@
 
                                             <!-- Header Text -->
                                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding DisplayTitle}"
-                                                           FontSize="18" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding HandleDisplay}"
-                                                           FontSize="12" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource AccentTextBrush}"/>
-                                                <TextBlock Text="{Binding UserId, StringFormat='{}User ID: {0}'}"
-                                                           FontSize="11" FontFamily="{StaticResource MonoFontFamily}"
-                                                           Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <SelectableTextBlock Text="{Binding DisplayTitle}"
+                                                                     FontSize="18" FontWeight="Bold"
+                                                                     Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <SelectableTextBlock Text="{Binding HandleDisplay}"
+                                                                     FontSize="12" FontWeight="SemiBold"
+                                                                     Foreground="{DynamicResource AccentTextBrush}"/>
+                                                <SelectableTextBlock Text="{Binding UserId, StringFormat='{}User ID: {0}'}"
+                                                                     FontSize="11" FontFamily="{StaticResource MonoFontFamily}"
+                                                                     Foreground="{DynamicResource TextMutedBrush}"/>
                                                 <Border Background="{DynamicResource CardBgBrush}"
                                                         BorderBrush="{DynamicResource HealthyBrush}"
                                                         BorderThickness="1"
@@ -553,7 +553,7 @@
                                 <DataTemplate x:DataType="vm:MemoryMergeRowModel">
                                 <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,*,Auto" ColumnSpacing="12" RowSpacing="8">
                                     <StackPanel Grid.ColumnSpan="2" Spacing="2">
-                                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <SelectableTextBlock Text="{Binding Title}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         <TextBlock FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}">
                                             <Run Text="{Binding EntityKey}"/><Run Text="  ·  "/><Run Text="{Binding ChatLabel}"/><Run Text="  ·  "/><Run Text="{Binding ResultDisplay}"/>
                                         </TextBlock>

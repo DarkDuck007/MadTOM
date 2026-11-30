@@ -109,4 +109,33 @@ public class ChatViewPerformanceTests
     {
         Assert.InRange(RawLogsApiTabViewModel.ChatViewCacheSize, 1, 32);
     }
+
+    [Fact]
+    public void ChatVirtualizingPanel_EstimatesHeightProportionallyToContent()
+    {
+        var shortTrace = new ChatTraceRowModel { Key = "e1", Kind = "tool", Content = "ok" };
+        var longTrace = new ChatTraceRowModel { Key = "e2", Kind = "tool", Content = new string('x', 800) };
+        var unloadedCall = new RawApiCallItemModel { CallId = "c1", IsDetailsLoaded = false };
+        var loadedCall = new RawApiCallItemModel { CallId = "c2", IsDetailsLoaded = true };
+        var turn = new ParsedTurnItemModel { Role = "user", HeaderTitle = "USER" };
+        for (int i = 0; i < 6; i++)
+        {
+            turn.ChatEntries.Add(new ParsedChatEntryModel
+            {
+                Header = $"User {i}",
+                Body = "هفت ساعت خواب بهترین تایم خواب " + new string('a', 120)
+            });
+        }
+        loadedCall.ReplaceParsedTurns(new[] { turn });
+
+        double hShortTrace = MADTOM.Plugins.NoxAI.Controls.ChatVirtualizingPanel.EstimateItemHeight(shortTrace, 900);
+        double hLongTrace = MADTOM.Plugins.NoxAI.Controls.ChatVirtualizingPanel.EstimateItemHeight(longTrace, 900);
+        double hUnloadedCall = MADTOM.Plugins.NoxAI.Controls.ChatVirtualizingPanel.EstimateItemHeight(unloadedCall, 900);
+        double hLoadedCall = MADTOM.Plugins.NoxAI.Controls.ChatVirtualizingPanel.EstimateItemHeight(loadedCall, 900);
+
+        Assert.InRange(hShortTrace, 20, 45);
+        Assert.True(hLongTrace > hShortTrace * 2, $"Expected long trace ({hLongTrace}) > 2x short trace ({hShortTrace})");
+        Assert.True(hUnloadedCall > hShortTrace, $"Expected unloaded call ({hUnloadedCall}) > short trace ({hShortTrace})");
+        Assert.True(hLoadedCall > hUnloadedCall * 3, $"Expected loaded multi-entry call ({hLoadedCall}) > 3x unloaded call ({hUnloadedCall})");
+    }
 }

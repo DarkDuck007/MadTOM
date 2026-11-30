@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +19,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly TelemetryHistoryCache _historyCache;
     private readonly LogChunkCache _logCache;
     private readonly NoxApiCallChunkCache _apiCache;
+    private readonly NoxChatExplorerCache _chatCache;
     private readonly NoxCacheSettingsStore _cacheStore;
 
     [ObservableProperty] private int _selectedWorkspaceTabIndex;
@@ -30,8 +32,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private System.Collections.Generic.IReadOnlyList<CompressionDiagnosticRow> _compressionRows = System.Array.Empty<CompressionDiagnosticRow>();
     [ObservableProperty] private System.Collections.Generic.IReadOnlyList<CompressionDiagnosticRow> _transportCompressionRows = System.Array.Empty<CompressionDiagnosticRow>();
     private NoxNodeStatusResponse? _lastStatusResponse;
+    private CancellationTokenSource? _zstdModalRefreshCts;
 
     public ObservableCollection<NoxNodeModel> ActiveNodes { get; } = new();
+
+    public NoxChatExplorerCache ChatCache => _chatCache;
 
     public NoxTelemetryTabViewModel TelemetryTab { get; }
     public DirectChatTabViewModel DirectChatTab { get; }
@@ -41,6 +46,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public AutomationTabViewModel AutomationTab { get; }
     public UserQuotasTabViewModel UserQuotasTab { get; }
     public AgySessionsTabViewModel AgySessionsTab { get; }
+    public SearchLabTabViewModel SearchLabTab { get; }
     public MediaLibraryTabViewModel MediaLibraryTab { get; }
     public ChatFilesTabViewModel ChatFilesTab { get; }
     public ActiveJobsTabViewModel ActiveJobsTab { get; }
@@ -53,8 +59,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var cacheSettings = _cacheStore.Load();
 
         _historyCache = new TelemetryHistoryCache(cacheSettings.StreamedRetentionMinutes);
+        _historyCache.Configure(
+            cacheSettings.StreamedRetentionMinutes,
+            cacheSettings.StreamedContentLimitMiB * 1048576L,
+            cacheSettings.StoredQueryLimitMiB * 1048576L,
+            cacheSettings.StoredQueryRetentionSeconds);
         _logCache = new LogChunkCache(cacheSettings.LogAndApiCacheLimitMiB * 1048576L, cacheSettings.LogAndApiDecodedChunkLimit);
-        _apiCache = new NoxApiCallChunkCache(cacheSettings.LogAndApiCacheLimitMiB * 1048576L / 2, cacheSettings.LogAndApiDecodedChunkLimit / 2);
+        _apiCache = new NoxApiCallChunkCache(
+            cacheSettings.LogAndApiCacheLimitMiB * 1048576L / 2,
+            cacheSettings.LogAndApiDecodedChunkLimit / 2,
+            targetChunkRecords: 96);
+        _chatCache = new NoxChatExplorerCache(
+            cacheSettings.ChatExplorerCacheLimitMiB * 1048576L,
+            cacheSettings.ChatExplorerMaxChats);
 
         _nodeManager = new NoxNodeManager();
 
@@ -69,8 +86,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MediaLibraryTab = new MediaLibraryTabViewModel(_nodeManager);
         ChatFilesTab = new ChatFilesTabViewModel(_nodeManager);
         ActiveJobsTab = new ActiveJobsTabViewModel(_nodeManager);
-        RawLogsApiTab = new RawLogsApiTabViewModel(_nodeManager, _logCache, _apiCache);
-        SettingsViewModel = new NoxSettingsViewModel(_nodeManager, _historyCache, _logCache, _apiCache, _cacheStore);
+        RawLogsApiTab = new RawLogsApiTabViewModel(_nodeManager, _logCache, _apiCache, _chatCache);
+        SearchLabTab = new SearchLabTabViewModel(_nodeManager, () => RawLogsApiTab?.SelectedChatGroup?.ChatId);
+        SettingsViewModel = new NoxSettingsViewModel(_nodeManager, _historyCache, _logCache, _apiCache, _cacheStore, startDiscovery: true, chatCache: _chatCache);
 
         SettingsViewModel.SpoolNodeProvider = () => SelectedNode;
         SettingsViewModel.SpoolPreloaded += nodeId =>
@@ -89,6 +107,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RawLogsApiTab.IsTabActive = SelectedWorkspaceTabIndex == 9;
         UserQuotasTab.IsTabActive = SelectedWorkspaceTabIndex == 10;
         AgySessionsTab.IsTabActive = SelectedWorkspaceTabIndex == 11;
+        SearchLabTab.IsTabActive = SelectedWorkspaceTabIndex == 12;
 
         RefreshActiveNodes();
 
@@ -143,8 +162,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly CancellationTokenSource _statusLoopCts = new();
     private bool _probeReachable;
 
+    partial void OnIsZstdDiagnosticsOpenChanged(bool value)
+    {
+        _zstdModalRefreshCts?.Cancel();
+        _zstdModalRefreshCts?.Dispose();
+        _zstdModalRefreshCts = null;
+
+        if (value)
+        {
+            RefreshCompressionDiagnostics();
+            var cts = new CancellationTokenSource();
+            _zstdModalRefreshCts = cts;
+            var ct = cts.Token;
+            _ = Task.Run(async () =>
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    try { await Task.Delay(1500, ct); }
+                    catch (OperationCanceledException) { break; }
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!ct.IsCancellationRequested && IsZstdDiagnosticsOpen)
+                            RefreshCompressionDiagnostics();
+                    });
+                }
+            }, ct);
+        }
+    }
+
     partial void OnSelectedWorkspaceTabIndexChanged(int value)
     {
+        if (SearchLabTab != null) SearchLabTab.IsTabActive = value == 12;
         if (AgySessionsTab != null) AgySessionsTab.IsTabActive = value == 11;
         if (UserQuotasTab != null) UserQuotasTab.IsTabActive = value == 10;
         if (RawLogsApiTab != null) RawLogsApiTab.IsTabActive = value == 9;
@@ -179,6 +227,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (AutomationTab != null) AutomationTab.SelectedNode = value;
         if (UserQuotasTab != null) UserQuotasTab.SelectedNode = value;
         if (AgySessionsTab != null) AgySessionsTab.SelectedNode = value;
+        if (SearchLabTab != null) SearchLabTab.SelectedNode = value;
         if (MediaLibraryTab != null) MediaLibraryTab.SelectedNode = value;
         if (ChatFilesTab != null) ChatFilesTab.SelectedNode = value;
         if (ActiveJobsTab != null) ActiveJobsTab.SelectedNode = value;
@@ -287,43 +336,118 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    public void RefreshZstdDiagnostics()
+    {
+        RefreshCompressionDiagnostics();
+    }
+
+    [RelayCommand]
     public void CloseZstdDiagnostics()
     {
         IsZstdDiagnosticsOpen = false;
     }
 
     private static string Ratio(long decoded, long encoded) => encoded > 0
-        ? ((double)decoded / encoded).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "×" : "—";
+        ? ((double)decoded / encoded).ToString("0.00", CultureInfo.InvariantCulture) + "×" : "—";
 
-    private static CompressionDiagnosticRow MemoryRow(string name, long retained, long encoded, long decoded, long count)
-        => new(name, encoded > 0 ? "Zstd + raw" : "Raw",
+    private static CompressionDiagnosticRow MemoryRow(
+        string name,
+        string state,
+        long retained,
+        long encoded,
+        long decoded,
+        string countText,
+        long? quotaBytes = null)
+    {
+        string retainedText = quotaBytes is > 0
+            ? $"~{ClientCompressionSnapshot.FormatBytes(retained)} / {ClientCompressionSnapshot.FormatBytes(quotaBytes.Value)}"
+            : $"~{ClientCompressionSnapshot.FormatBytes(retained)}";
+        return new(
+            name,
+            state,
             ClientCompressionSnapshot.FormatBytes(decoded),
             ClientCompressionSnapshot.FormatBytes(encoded),
             Ratio(decoded, encoded),
-            count.ToString("N0"),
+            countText,
             "—",
-            "~" + ClientCompressionSnapshot.FormatBytes(retained));
+            retainedText);
+    }
+
+    private void UpdateLiveCompressionBadge()
+    {
+        long clientComp = _logCache.TotalCompressedBytes + _apiCache.TotalCompressedBytes + _chatCache.TotalCompressedBytes;
+        long clientRaw = _logCache.TotalRawBytes + _apiCache.TotalRawBytes + _chatCache.TotalRawBytes;
+        if (clientComp > 0 && clientRaw > 0)
+        {
+            double ratio = (double)clientRaw / clientComp;
+            LiveCompressionRatio = $"Zstd: {ratio:F1}x ({ClientCompressionSnapshot.FormatBytes(clientComp)})";
+            return;
+        }
+
+        if (_lastStatusResponse != null && _lastStatusResponse.TransportStats.Count > 0 && _lastStatusResponse.TransportStats[0].ZstdBytes > 0)
+        {
+            var s = _lastStatusResponse.TransportStats[0];
+            double ratio = (double)s.DecodedZstdBytes / s.ZstdBytes;
+            LiveCompressionRatio = $"Zstd: {ratio:F1}x ({s.ZstdBatches} batches)";
+            return;
+        }
+
+        LiveCompressionRatio = "Zstd: 1.0x";
+    }
 
     public void RefreshCompressionDiagnostics()
     {
         var usage = _historyCache.GetUsage(1);
+
+        string logState = _logCache.TotalCompressedBytes > 0
+            ? $"Zstd ({_logCache.CompressedChunkCount} blk, {_logCache.DecodedChunkCount} hot)"
+            : "Empty";
+
+        string apiAttachmentSuffix = _apiCache.TotalAttachmentBytes > 0
+            ? $" + {ClientCompressionSnapshot.FormatBytes(_apiCache.TotalAttachmentBytes)} img"
+            : string.Empty;
+        string apiState = _apiCache.TotalCompressedBytes > 0
+            ? $"Zstd ({_apiCache.CompressedChunkCount} blk, {_apiCache.DecodedChunkCount} hot){apiAttachmentSuffix}"
+            : "Empty";
+
+        string chatAttachmentSuffix = _chatCache.TotalAttachmentBytes > 0
+            ? $" + {ClientCompressionSnapshot.FormatBytes(_chatCache.TotalAttachmentBytes)} img"
+            : string.Empty;
+        string chatState = _chatCache.TotalCompressedBytes > 0
+            ? $"Zstd ({_chatCache.CachedChatCount}/{_chatCache.MaxChats} chats, {_chatCache.CompressedBlockCount} blk){chatAttachmentSuffix}"
+            : $"Empty (0/{_chatCache.MaxChats} chats)";
+        string chatCountText = _chatCache.EvictedChatCount > 0
+            ? $"{_chatCache.TotalCallCount:N0} calls · {_chatCache.EvictedChatCount:N0} evict"
+            : $"{_chatCache.TotalCallCount:N0} calls · {_chatCache.CachedChatCount} chats";
+
         var rows = new System.Collections.Generic.List<CompressionDiagnosticRow>
         {
-            MemoryRow("Memory · live history", usage.LiveBytes, usage.LiveZstdBytes, usage.LiveZstdRawBytes, usage.LivePoints),
-            MemoryRow("Memory · stored queries", usage.StoredBytes, usage.StoredZstdBytes, usage.StoredZstdRawBytes, usage.StoredPoints),
-            MemoryRow("Memory · log chunk cache", _logCache.StorageBytes, _logCache.TotalCompressedBytes, _logCache.TotalRawBytes, _logCache.TotalRecordCount),
-            MemoryRow("Memory · raw api call cache", _apiCache.StorageBytes, _apiCache.TotalCompressedBytes, _apiCache.TotalRawBytes, _apiCache.TotalRecordCount),
+            MemoryRow("Memory · live history", usage.LiveZstdBytes > 0 ? "Zstd + raw" : "Raw",
+                usage.LiveBytes, usage.LiveZstdBytes, usage.LiveZstdRawBytes, usage.LivePoints.ToString("N0"), _historyCache.LiveLimitBytes),
+            MemoryRow("Memory · stored queries", usage.StoredZstdBytes > 0 ? "Zstd" : "Empty",
+                usage.StoredBytes, usage.StoredZstdBytes, usage.StoredZstdRawBytes, usage.StoredPoints.ToString("N0"), _historyCache.StoredLimitBytes),
+            MemoryRow("Memory · log chunk cache", logState,
+                _logCache.StorageBytes, _logCache.TotalCompressedBytes, _logCache.TotalRawBytes, _logCache.TotalRecordCount.ToString("N0"), _logCache.MaxCacheBytes),
+            MemoryRow("Memory · raw api call cache", apiState,
+                _apiCache.StorageBytes, _apiCache.TotalCompressedBytes, _apiCache.TotalRawBytes, _apiCache.TotalRecordCount.ToString("N0"), _apiCache.MaxCacheBytes),
+            MemoryRow("Memory · chat explorer cache", chatState,
+                _chatCache.StorageBytes, _chatCache.TotalCompressedBytes, _chatCache.TotalRawBytes, chatCountText, _chatCache.MaxCacheBytes),
         };
 
-        long totalRetained = usage.TotalBytes + _logCache.StorageBytes + _apiCache.StorageBytes;
-        long totalCompressed = usage.LiveZstdBytes + usage.StoredZstdBytes + _logCache.TotalCompressedBytes + _apiCache.TotalCompressedBytes;
-        long totalRaw = usage.LiveZstdRawBytes + usage.StoredZstdRawBytes + _logCache.TotalRawBytes + _apiCache.TotalRawBytes;
-        long totalCount = usage.LivePoints + usage.StoredPoints + _logCache.TotalRecordCount + _apiCache.TotalRecordCount;
+        long totalRetained = usage.TotalBytes + _logCache.StorageBytes + _apiCache.StorageBytes + _chatCache.StorageBytes;
+        long totalCompressed = usage.LiveZstdBytes + usage.StoredZstdBytes + _logCache.TotalCompressedBytes + _apiCache.TotalCompressedBytes + _chatCache.TotalCompressedBytes;
+        long totalRaw = usage.LiveZstdRawBytes + usage.StoredZstdRawBytes + _logCache.TotalRawBytes + _apiCache.TotalRawBytes + _chatCache.TotalRawBytes;
+        long totalCount = usage.LivePoints + usage.StoredPoints + _logCache.TotalRecordCount + _apiCache.TotalRecordCount + _chatCache.TotalCallCount;
+        long totalQuota = _historyCache.LiveLimitBytes + _historyCache.StoredLimitBytes + _logCache.MaxCacheBytes + _apiCache.MaxCacheBytes + _chatCache.MaxCacheBytes;
 
-        rows.Add(MemoryRow("Memory · total", totalRetained, totalCompressed, totalRaw, totalCount));
+        rows.Add(MemoryRow("Memory · total", totalCompressed > 0 ? "Zstd active" : "Raw",
+            totalRetained, totalCompressed, totalRaw, totalCount.ToString("N0"), totalQuota));
 
-        ZstdSummary = ClientCompressionSnapshot.FormatBytes(totalCompressed);
+        ZstdSummary = totalCompressed > 0
+            ? $"{ClientCompressionSnapshot.FormatBytes(totalCompressed)} ({Ratio(totalRaw, totalCompressed)})"
+            : ClientCompressionSnapshot.FormatBytes(totalCompressed);
         CompressionRows = rows;
+        UpdateLiveCompressionBadge();
 
         var transportRows = new System.Collections.Generic.List<CompressionDiagnosticRow>();
         string endpoint = SelectedNode?.Endpoint ?? "NoxChat";
@@ -395,26 +519,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                             _lastStatusResponse = status;
                             ConnectionStatusBadge = status.BotRunning ? "• RUNNING" : "• PROBE READY";
                             _ = RawLogsApiTab.RecoverHistoryAfterConnectionAsync(force: recovered);
-                            if (status.TransportStats.Count > 0 && status.TransportStats[0].ZstdBytes > 0)
-                            {
-                                var s = status.TransportStats[0];
-                                double ratio = (double)s.DecodedZstdBytes / s.ZstdBytes;
-                                LiveCompressionRatio = $"Zstd: {ratio:F1}x ({s.ZstdBatches} batches)";
-                            }
-                            else
-                            {
-                                long clientComp = _logCache.TotalCompressedBytes + _apiCache.TotalCompressedBytes;
-                                long clientRaw = _logCache.TotalRawBytes + _apiCache.TotalRawBytes;
-                                if (clientComp > 0 && clientRaw > 0)
-                                {
-                                    double ratio = (double)clientRaw / clientComp;
-                                    LiveCompressionRatio = $"Zstd: {ratio:F1}x (in-memory)";
-                                }
-                                else
-                                {
-                                    LiveCompressionRatio = "Zstd: 1.0x";
-                                }
-                            }
+                            UpdateLiveCompressionBadge();
 
                             if (IsZstdDiagnosticsOpen)
                             {
@@ -428,7 +533,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         {
                             if (ct.IsCancellationRequested || SelectedNode != null) return;
                             ConnectionStatusBadge = "• NO NODES";
-                            LiveCompressionRatio = "Zstd: 1.0x";
+                            UpdateLiveCompressionBadge();
                         });
                     }
                 }
@@ -441,6 +546,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         _probeReachable = false;
                         RawLogsApiTab.MarkHistoryRecoveryNeeded();
                         ConnectionStatusBadge = "• OFFLINE";
+                        UpdateLiveCompressionBadge();
                     });
                 }
                 try { await Task.Delay(5000, ct); }
@@ -451,6 +557,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _zstdModalRefreshCts?.Cancel();
+        _zstdModalRefreshCts?.Dispose();
+        _zstdModalRefreshCts = null;
         _statusLoopCts.Cancel();
         _statusLoopCts.Dispose();
         _stateStreamCts?.Cancel();
@@ -460,6 +569,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AutomationTab.Dispose();
         UserQuotasTab.Dispose();
         AgySessionsTab.Dispose();
+        SearchLabTab.Dispose();
         RawLogsApiTab.Dispose();
     }
 }

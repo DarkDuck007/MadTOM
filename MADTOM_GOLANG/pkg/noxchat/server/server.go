@@ -1183,6 +1183,55 @@ func (s *Server) GetAgySessions(ctx context.Context, req *madtomv1.NoxAgySession
 	return &resp, nil
 }
 
+var allowedLabMethods = map[string]struct{}{
+	"lab_info_score":       {},
+	"lab_segments_preview": {},
+	"lab_membership":       {},
+	"lab_eval_status":      {},
+	"lab_scorer_info":      {},
+}
+
+func validateLabCall(method, payload string) (json.RawMessage, error) {
+	if _, ok := allowedLabMethods[method]; !ok {
+		return nil, fmt.Errorf("unknown lab method")
+	}
+	trimmed := strings.TrimSpace(payload)
+	if trimmed == "" {
+		return json.RawMessage("{}"), nil
+	}
+	raw := json.RawMessage(trimmed)
+	if !json.Valid(raw) {
+		return nil, fmt.Errorf("invalid payload_json")
+	}
+	return raw, nil
+}
+
+func labReplyError(payload []byte) string {
+	var envelope struct {
+		Ok    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(payload, &envelope); err == nil && envelope.Ok != nil && !*envelope.Ok && envelope.Error != "" {
+		return envelope.Error
+	}
+	return ""
+}
+
+func (s *Server) NoxLabCall(ctx context.Context, req *madtomv1.NoxLabCallRequest) (*madtomv1.NoxLabCallResponse, error) {
+	payload, err := validateLabCall(req.GetMethod(), req.GetPayloadJson())
+	if err != nil {
+		return &madtomv1.NoxLabCallResponse{Error: err.Error()}, nil
+	}
+	reply, err := s.bridgeClient.CallRpcContext(ctx, req.GetMethod(), payload, 30*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	return &madtomv1.NoxLabCallResponse{
+		ResultJson: string(reply.Payload),
+		Error:      labReplyError(reply.Payload),
+	}, nil
+}
+
 func (s *Server) SetUserQuota(ctx context.Context, req *madtomv1.NoxSetUserQuotaRequest) (*madtomv1.NoxSetUserQuotaResponse, error) {
 	reply, err := s.bridgeClient.CallRpc("quota_set_user", req, 10*time.Second)
 	if err != nil {

@@ -123,6 +123,9 @@ service NoxChatControlService {
   // Global abuse bans (NoxChat src/moderation/bans.py)
   rpc ListBans(NoxBanListRequest) returns (NoxBanListResponse);
   rpc BanAction(NoxBanActionRequest) returns (NoxBanActionResponse);
+
+  // Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
+  rpc NoxLabCall(NoxLabCallRequest) returns (NoxLabCallResponse);
 }
 
 // ------------------------------------------------------------------------------
@@ -1835,4 +1838,16 @@ message NoxBanActionRequest {
 message NoxBanActionResponse {
   bool ok = 1;
   string message = 2;
+}
+
+// ---------------------------------------------------------------- search lab
+
+message NoxLabCallRequest {
+  string method = 1;       // must be one of the probe's lab_* allowlist
+  string payload_json = 2;
+}
+
+message NoxLabCallResponse {
+  string result_json = 1;
+  string error = 2;
 }

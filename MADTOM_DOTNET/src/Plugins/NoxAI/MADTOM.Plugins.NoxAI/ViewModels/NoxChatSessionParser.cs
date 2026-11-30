@@ -31,16 +31,60 @@ public sealed class ParsedToolCallModel
     public string Arguments { get; init; } = string.Empty;
 }
 
-public sealed class ParsedChatEntryModel
+public sealed class ParsedReactionChipModel
+{
+    public string Emoji { get; init; } = string.Empty;
+    public string Reactors { get; init; } = string.Empty;
+    public bool IsBotInvolved { get; init; }
+
+    public bool HasReactors => !string.IsNullOrWhiteSpace(Reactors);
+    public string PillBackgroundHex => IsBotInvolved ? "#064E3B" : "#1E293B";
+    public string PillBorderHex => IsBotInvolved ? "#10B981" : "#334155";
+    public string ReactorsForegroundHex => IsBotInvolved ? "#A7F3D0" : "#CBD5E1";
+}
+
+public sealed partial class ParsedChatEntryModel : ObservableObject
 {
     public string Header { get; init; } = string.Empty;
     public string Body { get; init; } = string.Empty;
-    public string FullText => string.IsNullOrEmpty(Header) ? Body : $"{Header} {Body}";
+    public long? MessageId { get; init; }
+    public string ReactionsText { get; private set; } = string.Empty;
+    public ObservableCollection<ParsedReactionChipModel> Reactions { get; } = new();
+    public bool HasReactions => Reactions.Count > 0;
+
+    public string FullText
+    {
+        get
+        {
+            string baseText = string.IsNullOrEmpty(Header) ? Body : $"{Header} {Body}";
+            return HasReactions ? $"{baseText} [Reactions: {ReactionsText}]" : baseText;
+        }
+    }
+
     public string Sender { get; init; } = string.Empty;
     public bool IsBot { get; init; }
     public bool IsMember { get; init; }
     public bool IsEvent { get; init; }
     public bool IsBanned { get; init; }  // NoxChat tags globally banned senders " [banned]"
+
+    public void SetReactions(string? reactionsText)
+    {
+        string normalized = (reactionsText ?? string.Empty).Trim();
+        if (string.Equals(normalized, "(cleared)", StringComparison.OrdinalIgnoreCase))
+            normalized = string.Empty;
+        if (string.Equals(ReactionsText, normalized, StringComparison.Ordinal))
+            return;
+
+        ReactionsText = normalized;
+        Reactions.Clear();
+        foreach (var chip in NoxChatSessionParser.ParseReactionChips(normalized))
+        {
+            Reactions.Add(chip);
+        }
+        OnPropertyChanged(nameof(ReactionsText));
+        OnPropertyChanged(nameof(HasReactions));
+        OnPropertyChanged(nameof(FullText));
+    }
 
     private bool? _isBodyRtl;
     private bool IsBodyRtl => _isBodyRtl ??= NoxChatSessionParser.IsRtl(Body);
@@ -207,7 +251,7 @@ public static class NoxChatSessionParser
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex SectionHeaderRegex = new(
-        @"(?m)^(?:YOUR IDENTITY:|IDENTITY & ROLE:|YOUR VOICE & STYLE:|YOUR BACKGROUND & PERSPECTIVES:|CONVERSATION GUIDELINES:|TOOL USE PROTOCOL:|COMMUNICATION PROTOCOL:|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|CURRENT CHAT CONTEXT:|STATEFUL SESSION PROTOCOL:|TELEGRAM GUEST MODE ACTIVE:|Current Time:|(?:\A|(?<=\r?\n[ \t]*\r?\n))(?:[A-Z][A-Z0-9 _\-'&/]{2,48}(?:\s*\([^)\r\n]*\))?:|#{1,3}\s+[^\r\n]+))",
+        @"(?m)^(?:YOUR IDENTITY:|IDENTITY & ROLE:|YOUR VOICE & STYLE:|YOUR BACKGROUND & PERSPECTIVES:|CONVERSATION GUIDELINES:|TOOL USE PROTOCOL:|COMMUNICATION PROTOCOL:|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|CURRENT CHAT CONTEXT:|STATEFUL SESSION PROTOCOL:|TELEGRAM GUEST MODE ACTIVE:|Current Time:|(?:\A|(?<=\r?\n[ \t]*\r?\n))(?:[A-Z][A-Z0-9 _\-'&/]{2,48}(?:\s*\([^)\r\n]*\))?:|#{1,3}\s+[^\r\n]+))",
         RegexOptions.Compiled);
 
     private static readonly Regex GroupChatRegex = new(
@@ -231,11 +275,23 @@ public static class NoxChatSessionParser
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex SenderLineRegex = new(
-        @"\[(?:EDIT\s+)?#\d+\s+(?<sender>[^\r\n]+?)(?<member>\s+\[member\])?(?<banned>\s+\[banned\])?(?:\s+->\s+#\d+)?\]:",
+        @"\[(?:EDIT\s+)?#(?<mid>\d+)\s+(?<sender>[^\r\n]+?)(?<member>\s+\[member\])?(?<banned>\s+\[banned\])?(?:\s+->\s+#\d+)?\]:",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex TrailingReactionsRegex = new(
+        @"[ \t]*\[Reactions:\s*(?<rx>[^\]\r\n]+)\][ \t]*$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ReactionDiffLineRegex = new(
+        @"(?m)^[ \t]*(?:•[ \t]*)?\[REACTIONS\s+#(?<mid>\d+)(?:\s*\(""[^""\r\n]*""\))?\][ \t]*(?<rx>[^\r\n]+)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex EarlierReactionLineRegex = new(
+        @"(?m)^[ \t]*(?:•[ \t]*)?#(?<mid>\d+):[ \t]*(?<rx>[^\r\n]+)$",
+        RegexOptions.Compiled);
+
     private static readonly Regex ChatEntryHeaderRegex = new(
-        @"(?m)^(?:((?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:EDIT\s+)?#\d+\s+[^\r\n]+?(?:\s+\[member\])?(?:\s+->\s+#\d+)?\]:|\[CHAT EVENT[^\]\r\n]*\]|\[CONTEXT DIFF\]|\[NEW MESSAGES\]|\[Your previous reply was assigned message ID\(s\):[^\]]*\]|\[Ambient Check:[^\]]*\]|\[Respond to this merged batch of message IDs:[^\]]*\]|\[Replied-to message[^\]]*\]:?|\[Quoted section from replied message\]:?|\[Attached [^\]]+\]|===\s*ARCHIVED CONVERSATION HISTORY\s*===|===\s*LIVE CONTEXT & RECALLED KNOWLEDGE\s*===|===\s*RECENT MESSAGES & CURRENT TURN\s*===|===\s*GUEST SESSION HISTORY\s*===|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|\[Current request[^\]]*\]:|\[Incoming[^\]]*\]:|(?:Group|Private)?\s*Chat:\s*['""][^'""\r\n]+['""])[ \t]*)",
+        @"(?m)^(?:((?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:EDIT\s+)?#\d+\s+[^\r\n]+?(?:\s+\[member\])?(?:\s+->\s+#\d+)?\]:|\[CHAT EVENT[^\]\r\n]*\]|\[CONTEXT DIFF\]|\[NEW MESSAGES\]|\[Your previous reply was assigned message ID\(s\):[^\]]*\]|\[Ambient Check:[^\]]*\]|\[Respond to this merged batch of message IDs:[^\]]*\]|\[Replied-to message[^\]]*\]:?|\[Quoted section from replied message\]:?|\[Attached [^\]]+\]|===\s*ARCHIVED CONVERSATION HISTORY\s*===|===\s*LIVE CONTEXT & RECALLED KNOWLEDGE\s*===|===\s*RECENT MESSAGES & CURRENT TURN\s*===|===\s*GUEST SESSION HISTORY\s*===|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|\[Current request[^\]]*\]:|\[Incoming[^\]]*\]:|(?:Group|Private)?\s*Chat:\s*['""][^'""\r\n]+['""])[ \t]*)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static string NormalizeEscapedNewlines(string text)
@@ -925,6 +981,16 @@ public static class NoxChatSessionParser
             badgeColor = "#F59E0B";
             icon = "⏳";
         }
+        else if (hUpper.Contains("PREPROCESSOR") || hUpper.Contains("CRON"))
+        {
+            badgeColor = "#22C55E";
+            icon = "⚙️";
+        }
+        else if (hUpper.Contains("MESSAGE REACTION"))
+        {
+            badgeColor = "#F472B6";
+            icon = "👍";
+        }
         else if (hUpper.Contains("PINNED") || hUpper.Contains("FAVORITE"))
         {
             badgeColor = "#EC4899";
@@ -970,6 +1036,60 @@ public static class NoxChatSessionParser
         };
     }
 
+    public static List<ParsedReactionChipModel> ParseReactionChips(string? reactionsText)
+    {
+        var chips = new List<ParsedReactionChipModel>();
+        if (string.IsNullOrWhiteSpace(reactionsText)) return chips;
+        string trimmedAll = reactionsText.Trim();
+        if (string.Equals(trimmedAll, "(cleared)", StringComparison.OrdinalIgnoreCase)) return chips;
+
+        foreach (var rawPart in trimmedAll.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string part = rawPart.Trim();
+            if (string.IsNullOrEmpty(part)) continue;
+
+            int spaceIdx = part.IndexOfAny(new[] { ' ', '\t' });
+            string emoji;
+            string reactors;
+            if (spaceIdx > 0)
+            {
+                emoji = part[..spaceIdx].Trim();
+                reactors = part[(spaceIdx + 1)..].Trim();
+            }
+            else
+            {
+                emoji = part;
+                reactors = string.Empty;
+            }
+
+            bool isBot = reactors.Contains("(You)", StringComparison.OrdinalIgnoreCase);
+            chips.Add(new ParsedReactionChipModel
+            {
+                Emoji = emoji,
+                Reactors = reactors,
+                IsBotInvolved = isBot
+            });
+        }
+        return chips;
+    }
+
+    public static List<(long MessageId, string ReactionsText)> ExtractReactionDiffs(string? text)
+    {
+        var list = new List<(long, string)>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (Match m in ReactionDiffLineRegex.Matches(text))
+        {
+            if (long.TryParse(m.Groups["mid"].Value, out long mid))
+            {
+                string rx = m.Groups["rx"].Value.Trim();
+                if (string.Equals(rx, "(cleared)", StringComparison.OrdinalIgnoreCase))
+                    rx = string.Empty;
+                list.Add((mid, rx));
+            }
+        }
+        return list;
+    }
+
     public static List<ParsedChatEntryModel> ParseChatEntries(string userText)
         => ParseChatEntries(userText, botPersonaName: null);
 
@@ -995,6 +1115,8 @@ public static class NoxChatSessionParser
                 }
             }
 
+            List<(long MessageId, string ReactionsText)>? earlierReactions = null;
+
             for (int i = 0; i < matches.Count; i++)
             {
                 var match = matches[i];
@@ -1014,6 +1136,7 @@ public static class NoxChatSessionParser
 
                 bool isEvent = header.StartsWith("[CHAT EVENT", StringComparison.OrdinalIgnoreCase);
 
+                long? messageId = null;
                 string sender = string.Empty;
                 string rawSender = string.Empty;
                 bool isMember = false;
@@ -1023,10 +1146,33 @@ public static class NoxChatSessionParser
                     var sMatch = SenderLineRegex.Match(header);
                     if (sMatch.Success)
                     {
+                        if (long.TryParse(sMatch.Groups["mid"].Value, out long parsedMid))
+                            messageId = parsedMid;
                         rawSender = sMatch.Groups["sender"].Value;
                         sender = CleanSenderName(rawSender);
                         isMember = sMatch.Groups["member"].Success;
                         isBanned = sMatch.Groups["banned"].Success;
+                    }
+                }
+
+                string? inlineReactions = null;
+                if (messageId.HasValue && !string.IsNullOrEmpty(body))
+                {
+                    var rxMatch = TrailingReactionsRegex.Match(body);
+                    if (rxMatch.Success)
+                    {
+                        inlineReactions = rxMatch.Groups["rx"].Value.Trim();
+                        body = body[..rxMatch.Index].TrimEnd();
+                    }
+                }
+                else if (header.StartsWith("MESSAGE REACTIONS", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (Match em in EarlierReactionLineRegex.Matches(body))
+                    {
+                        if (long.TryParse(em.Groups["mid"].Value, out long emid))
+                        {
+                            (earlierReactions ??= new()).Add((emid, em.Groups["rx"].Value.Trim()));
+                        }
                     }
                 }
 
@@ -1040,16 +1186,36 @@ public static class NoxChatSessionParser
                              string.Equals(sender, "Assistant", StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(sender, "Minthara", StringComparison.OrdinalIgnoreCase));
 
-                entries.Add(new ParsedChatEntryModel
+                var entry = new ParsedChatEntryModel
                 {
                     Header = header,
                     Body = body,
+                    MessageId = messageId,
                     Sender = sender,
                     IsBot = isBot,
                     IsMember = isMember,
                     IsEvent = isEvent,
                     IsBanned = isBanned
-                });
+                };
+                if (!string.IsNullOrEmpty(inlineReactions))
+                {
+                    entry.SetReactions(inlineReactions);
+                }
+                entries.Add(entry);
+            }
+
+            if (earlierReactions != null)
+            {
+                foreach (var (emid, rx) in earlierReactions)
+                {
+                    foreach (var entry in entries)
+                    {
+                        if (entry.MessageId == emid && !entry.HasReactions)
+                        {
+                            entry.SetReactions(rx);
+                        }
+                    }
+                }
             }
 
             return entries;
@@ -1124,6 +1290,7 @@ public static class NoxChatSessionParser
                 Label = $"Image #{call.Images.Count + 1} (inline)",
                 ContentHash = hash,
                 MimeType = dataUrl[5..dataUrl.IndexOf(';')],
+                EncodedBytes = bytes,
                 Preview = new Bitmap(ms)
             };
             call.Images.Add(image);

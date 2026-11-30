@@ -155,6 +155,11 @@
                 <TabItem Header="🔁 LLM Sessions" FontSize="12">
                     <tabs:AgySessionsTabView DataContext="{Binding AgySessionsTab}"/>
                 </TabItem>
+
+                <!-- Tab 13: Search Lab -->
+                <TabItem Header="🔬 Search Lab" FontSize="12">
+                    <tabs:SearchLabTabView DataContext="{Binding SearchLabTab}"/>
+                </TabItem>
             </TabControl>
         </Grid>
 

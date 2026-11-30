@@ -1,6 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using MADTOM.Plugins.NoxAI.ViewModels;
 
@@ -22,6 +23,8 @@ public partial class RawLogsApiTabView : UserControl
         };
 
         ChatHistoryListBox.TemplateApplied += OnChatHistoryListBoxTemplateApplied;
+        ChatHistoryListBox.AddHandler(PointerWheelChangedEvent, OnChatPointerWheelChanged,
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += OnDataContextChanged;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -114,6 +117,16 @@ public partial class RawLogsApiTabView : UserControl
 
     private void OnChatJumpToNewest(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => OnChatHistoryReset();
 
+    private void OnChatPointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
+    {
+        // Scrolling up with wheel/trackpad immediately disengages stick-to-bottom so layout/extent
+        // adjustments during scrolling can never snap the user back to the bottom.
+        if (e.Delta.Y > 0.01)
+        {
+            _chatStickToBottom = false;
+        }
+    }
+
     private void ScrollChatToEnd()
     {
         if (_chatScrollToEndQueued) return;
@@ -123,23 +136,23 @@ public partial class RawLogsApiTabView : UserControl
             _chatScrollToEndQueued = false;
             if (!_chatStickToBottom) return;
 
-            if (_currentVm is { ChatHistory.Count: > 0 } vm)
+            _isAdjustingChatScroll = true;
+            try
             {
-                ChatHistoryListBox.ScrollIntoView(vm.ChatHistory[^1]);
-            }
-
-            if (_chatHistoryScrollViewer is { } sv)
-            {
-                double maxOffset = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-                _isAdjustingChatScroll = true;
-                try
+                if (_currentVm is { ChatHistory.Count: > 0 } vm)
                 {
+                    ChatHistoryListBox.ScrollIntoView(vm.ChatHistory[^1]);
+                }
+
+                if (_chatHistoryScrollViewer is { } sv)
+                {
+                    double maxOffset = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
                     sv.Offset = new Vector(sv.Offset.X, maxOffset);
                 }
-                finally
-                {
-                    _isAdjustingChatScroll = false;
-                }
+            }
+            finally
+            {
+                _isAdjustingChatScroll = false;
             }
         }, Avalonia.Threading.DispatcherPriority.Render);
     }
@@ -151,6 +164,8 @@ public partial class RawLogsApiTabView : UserControl
         double maxOffset = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
         bool atBottom = maxOffset <= 1 || sv.Offset.Y >= maxOffset - 40;
         bool extentChanged = Math.Abs(e.ExtentDelta.Y) > 0.5;
+        bool scrolledUp = e.OffsetDelta.Y < -0.5;
+        bool scrolledDown = e.OffsetDelta.Y > 0.5;
 
         if (_chatOlderAnchorExtent is double before && extentChanged)
         {
@@ -169,11 +184,17 @@ public partial class RawLogsApiTabView : UserControl
             return;
         }
 
-        if (extentChanged)
+        if (scrolledUp && !atBottom)
         {
-            // Layout expansion from visible payload batches: pin synchronously to bottom if stick-to-bottom is active;
-            // if the user has scrolled up, do not fight their scroll position.
-            if (_chatStickToBottom && !atBottom)
+            // User scrolled upward away from the bottom (even if extent also changed while realizing
+            // items): always honor the upward scroll and never snap back to the bottom.
+            _chatStickToBottom = false;
+        }
+        else if (extentChanged)
+        {
+            // Layout expansion from visible payload batches or live arrivals: pin synchronously to
+            // bottom only when stick-to-bottom is active and the user did not scroll upward.
+            if (_chatStickToBottom && !atBottom && e.ExtentDelta.Y > 0.5)
             {
                 _isAdjustingChatScroll = true;
                 try
@@ -190,14 +211,14 @@ public partial class RawLogsApiTabView : UserControl
         else
         {
             // Pure user scroll (extent did not change in this pass)
-            if (e.OffsetDelta.Y < -0.5) _chatStickToBottom = atBottom;
-            else if (atBottom) _chatStickToBottom = true;
+            if (scrolledUp) _chatStickToBottom = atBottom;
+            else if (atBottom && (scrolledDown || maxOffset <= 1)) _chatStickToBottom = true;
         }
 
         ChatJumpToNewest.IsVisible = !_chatStickToBottom && !atBottom;
 
-        // Near the top (on user scroll): extend the window upwards (one step at a time).
-        if (!extentChanged && !_chatStickToBottom && _chatOlderAnchorExtent == null &&
+        // Near the top (on upward user scroll): extend the window upwards (one step at a time).
+        if (scrolledUp && !_chatStickToBottom && _chatOlderAnchorExtent == null &&
             sv.Offset.Y < Math.Max(120, sv.Viewport.Height * 0.5) &&
             DataContext is RawLogsApiTabViewModel vm && vm.ChatHasOlder)
         {
@@ -278,6 +299,34 @@ public partial class RawLogsApiTabView : UserControl
         else if (ApiCallsListBox.ItemCount > 0)
         {
             ApiCallsListBox.ScrollIntoView(0);
+        }
+    }
+
+    private async void OnCopyTagClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not Control control) return;
+        string? text = control.Tag?.ToString();
+        if (string.IsNullOrEmpty(text)) return;
+
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard == null) return;
+
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            if (sender is Button btn && btn.Content is string original && original != "✓")
+            {
+                btn.Content = "✓";
+                await System.Threading.Tasks.Task.Delay(1200);
+                if (ReferenceEquals(btn.Content, "✓") || btn.Content as string == "✓")
+                {
+                    btn.Content = original;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore transient clipboard failures on headless / restricted sessions
         }
     }
 }

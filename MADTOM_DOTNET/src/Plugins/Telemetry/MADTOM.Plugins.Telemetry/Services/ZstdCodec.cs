@@ -10,7 +10,9 @@ public static class ZstdCodec
 {
     public const int MaxDecodedBytes = 128 * 1024 * 1024;
     private static readonly object Gate = new();
+    private static readonly object BlockGate = new();
     private static readonly Compressor Encoder = new(1);
+    private static readonly Compressor BlockEncoder = CreateBlockEncoder();
     private static readonly Decompressor Decoder = new();
 
     static ZstdCodec()
@@ -19,12 +21,35 @@ public static class ZstdCodec
         Decoder.SetParameter(ZSTD_dParameter.ZSTD_d_windowLogMax, 27);
     }
 
+    private static Compressor CreateBlockEncoder()
+    {
+        // Level 4 (dfast) + 16 MiB window (2^24) + Long-Distance Matching maximizes
+        // deduplication across multi-megabyte merged LLM prompts and chat histories.
+        var encoder = new Compressor(4);
+        encoder.SetParameter(ZSTD_cParameter.ZSTD_c_windowLog, 24);
+        encoder.SetParameter(ZSTD_cParameter.ZSTD_c_enableLongDistanceMatching, 1);
+        return encoder;
+    }
+
     public static byte[] Encode(byte[] raw)
     {
         if (raw == null || raw.Length == 0) return Array.Empty<byte>();
         lock (Gate)
         {
             return Encoder.Wrap(raw).ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Encodes merged plaintext/JSON/log blocks with a 16 MiB window and long-distance matching
+    /// for high compression ratios across repetitive multi-turn prompts and payloads.
+    /// </summary>
+    public static byte[] EncodeBlock(ReadOnlySpan<byte> raw)
+    {
+        if (raw.IsEmpty) return Array.Empty<byte>();
+        lock (BlockGate)
+        {
+            return BlockEncoder.Wrap(raw).ToArray();
         }
     }
 

@@ -246,4 +246,66 @@ public class ChatsWindowTests
         Assert.Empty(call1.RequestJson);
         Assert.True(apiCache.HasFullRecord("n", "call-1"));
     }
+
+    [Fact]
+    public void ChatGroupAndApiCall_ExposeCopyableChatIdAndTypeProperties()
+    {
+        var group = new ChatGroupModel
+        {
+            Key = "id:-1003292182383",
+            ChatId = -1003292182383L,
+            Title = "⋆𝗗𝗢𝗣𝗔𝗠𝗜𝗡𝗘⋆",
+            ChatType = "supergroup"
+        };
+
+        Assert.True(group.HasChatId);
+        Assert.Equal("-1003292182383", group.ChatIdText);
+        Assert.Equal("-1003292182383", group.ChatIdDisplay);
+        Assert.Equal("supergroup", group.ChatTypeDisplay);
+        Assert.Equal("supergroup · -1003292182383", group.MetaLine);
+
+        var noChat = new ChatGroupModel
+        {
+            Key = RawLogsApiTabViewModel.NoChatKey,
+            ChatId = null,
+            Title = "(no chat — background calls)",
+            ChatType = "system"
+        };
+        Assert.False(noChat.HasChatId);
+        Assert.Equal(string.Empty, noChat.ChatIdText);
+        Assert.Equal("no chat id", noChat.ChatIdDisplay);
+        Assert.Equal("system · no chat id", noChat.MetaLine);
+
+        var apiCallWithId = new RawApiCallItemModel
+        {
+            CallId = "call-42",
+            ChatName = "⋆𝗗𝗢𝗣𝗔𝗠𝗜𝗡𝗘⋆",
+            TraceContext = new NoxTraceContext { ChatId = -1003292182383L }
+        };
+        Assert.True(apiCallWithId.HasChatId);
+        Assert.Equal("-1003292182383", apiCallWithId.ChatIdText);
+
+        var apiCallNoId = new RawApiCallItemModel { CallId = "call-43" };
+        Assert.False(apiCallNoId.HasChatId);
+        Assert.Equal(string.Empty, apiCallNoId.ChatIdText);
+    }
+
+    [Fact]
+    public void UnicodeFontFallbacks_CoversMathematicalAlphanumericsSymbolsEmojiAndCjk()
+    {
+        var options = MADTOM.PluginContracts.UnicodeFontFallbacks.CreateFontManagerOptions();
+        Assert.NotNull(options.FontFallbacks);
+        Assert.True(options.FontFallbacks.Count >= 6);
+
+        // Mathematical Alphanumeric Symbols (e.g. 𝗗 U+1D5D7, 𝖣 U+1D5A3) must be handled before the default catch-all
+        Assert.Contains(options.FontFallbacks, f => f.UnicodeRange.IsInRange(0x1D5D7) && f.UnicodeRange.IsInRange(0x1D5A3) && !f.UnicodeRange.Equals(Avalonia.Media.UnicodeRange.Default));
+        // Star operator (⋆ U+22C6)
+        Assert.Contains(options.FontFallbacks, f => f.UnicodeRange.IsInRange(0x22C6) && !f.UnicodeRange.Equals(Avalonia.Media.UnicodeRange.Default));
+        // Emoji (💬 U+1F4AC)
+        Assert.Contains(options.FontFallbacks, f => f.UnicodeRange.IsInRange(0x1F4AC) && !f.UnicodeRange.Equals(Avalonia.Media.UnicodeRange.Default));
+        // CJK (日 U+65E5)
+        Assert.Contains(options.FontFallbacks, f => f.UnicodeRange.IsInRange(0x65E5) && !f.UnicodeRange.Equals(Avalonia.Media.UnicodeRange.Default));
+        // Default catch-all must be last
+        Assert.Equal(Avalonia.Media.UnicodeRange.Default, options.FontFallbacks[^1].UnicodeRange);
+    }
 }

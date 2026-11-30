@@ -111,6 +111,7 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
     private readonly TelemetryHistoryCache _historyCache;
     private readonly LogChunkCache _logCache;
     private readonly NoxApiCallChunkCache _apiCache;
+    private readonly NoxChatExplorerCache _chatCache;
 
     private readonly NoxMdnsDiscoveryService _mdnsService = new();
     public ObservableCollection<ConfiguredNodeItem> ConfiguredNodes { get; } = new();
@@ -155,15 +156,18 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
     [ObservableProperty] private int? _storedQueryRetentionSeconds = 30;
     [ObservableProperty] private int? _logAndApiCacheLimitMiB = 128;
     [ObservableProperty] private int? _logAndApiDecodedChunkLimit = 32;
+    [ObservableProperty] private int? _chatExplorerCacheLimitMiB = NoxChatExplorerCache.DefaultLimitMiB;
+    [ObservableProperty] private int? _chatExplorerMaxChats = NoxChatExplorerCache.DefaultMaxChats;
     [ObservableProperty] private int? _mediaCacheLimitMiB = 256;
     [ObservableProperty] private int? _mediaCacheItemLimit = 500;
 
     [ObservableProperty] private string _streamedCacheUsage = "0 MiB";
     [ObservableProperty] private string _storedQueryUsage = "0 MiB";
     [ObservableProperty] private string _logAndApiCacheUsage = "0 MiB";
+    [ObservableProperty] private string _chatExplorerCacheUsage = "0.00 MiB zstd · 0 / 10 chats";
     [ObservableProperty] private string _mediaCacheUsage = "0 MiB memory (0 items) · 0 MiB disk (0 files)";
     [ObservableProperty] private string _totalCacheUsage = "0 MiB";
-    [ObservableProperty] private string _totalCacheEstimate = "Up to 480 MiB";
+    [ObservableProperty] private string _totalCacheEstimate = "Up to 544 MiB";
 
     // Garbage Collection Diagnostics fields
     [ObservableProperty] private string _gcLastRunText = "Never executed";
@@ -203,12 +207,14 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
         LogChunkCache logCache,
         NoxApiCallChunkCache apiCache,
         NoxCacheSettingsStore? cacheStore = null,
-        bool startDiscovery = true)
+        bool startDiscovery = true,
+        NoxChatExplorerCache? chatCache = null)
     {
         _nodeManager = nodeManager;
         _historyCache = historyCache;
         _logCache = logCache;
         _apiCache = apiCache;
+        _chatCache = chatCache ?? new NoxChatExplorerCache();
         _cacheStore = cacheStore ?? new NoxCacheSettingsStore();
 
         RefreshNodesList();
@@ -232,8 +238,11 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
         StoredQueryRetentionSeconds = loaded.StoredQueryRetentionSeconds;
         LogAndApiCacheLimitMiB = loaded.LogAndApiCacheLimitMiB;
         LogAndApiDecodedChunkLimit = loaded.LogAndApiDecodedChunkLimit;
+        ChatExplorerCacheLimitMiB = loaded.ChatExplorerCacheLimitMiB;
+        ChatExplorerMaxChats = loaded.ChatExplorerMaxChats;
         MediaCacheLimitMiB = loaded.MediaCacheLimitMiB;
         MediaCacheItemLimit = loaded.MediaCacheItemLimit;
+        _chatCache.Configure(loaded.ChatExplorerCacheLimitMiB * 1048576L, loaded.ChatExplorerMaxChats);
         NoxMediaThumbnailCache.Configure(loaded.MediaCacheLimitMiB, loaded.MediaCacheItemLimit);
 
         RefreshCacheStats();
@@ -509,16 +518,32 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
 
         long logBytes = _logCache.TotalCompressedBytes;
         long apiBytes = _apiCache.TotalCompressedBytes;
-        LogAndApiCacheUsage = $"{(logBytes + apiBytes) / 1048576.0:F2} MiB · {_logCache.CompressedChunkCount} log chunks, {_apiCache.CompressedChunkCount} api chunks";
+        long logRaw = _logCache.TotalRawBytes;
+        long apiRaw = _apiCache.TotalRawBytes;
+        string logApiRatio = (logBytes + apiBytes) > 0
+            ? $" ({(logRaw + apiRaw) / 1048576.0:F2} MiB raw · {(double)(logRaw + apiRaw) / (logBytes + apiBytes):F1}×)"
+            : string.Empty;
+        LogAndApiCacheUsage = $"{(logBytes + apiBytes) / 1048576.0:F2} MiB zstd{logApiRatio} · {_logCache.CompressedChunkCount} log chunks, {_apiCache.CompressedChunkCount} api chunks";
+
+        long chatZstdBytes = _chatCache.TotalCompressedBytes;
+        long chatRawBytes = _chatCache.TotalRawBytes;
+        long chatRetainedBytes = _chatCache.StorageBytes;
+        int maxChats = ChatExplorerMaxChats ?? _chatCache.MaxChats;
+        string chatRatioText = chatZstdBytes > 0
+            ? $" ({chatRawBytes / 1048576.0:F2} MiB raw · {_chatCache.Ratio:F1}×)"
+            : string.Empty;
+        string chatEvictText = _chatCache.EvictedChatCount > 0 ? $" · {_chatCache.EvictedChatCount:N0} evicted" : string.Empty;
+        ChatExplorerCacheUsage = $"{chatRetainedBytes / 1048576.0:F2} MiB retained ({chatZstdBytes / 1048576.0:F2} MiB zstd{chatRatioText}) · {_chatCache.CachedChatCount} / {maxChats} chats · {_chatCache.CompressedBlockCount} blocks{chatEvictText}";
 
         var mediaUsage = NoxMediaThumbnailCache.GetUsage();
         MediaCacheUsage = $"{mediaUsage.memoryBytes / 1048576.0:F2} MiB memory ({mediaUsage.memoryCount} items) · {mediaUsage.diskBytes / 1048576.0:F2} MiB disk ({mediaUsage.diskCount} files)";
 
-        long totalBytes = usage.TotalBytes + logBytes + apiBytes + mediaUsage.memoryBytes;
+        long totalBytes = usage.TotalBytes + _logCache.StorageBytes + _apiCache.StorageBytes + chatRetainedBytes + mediaUsage.memoryBytes;
         TotalCacheUsage = $"{totalBytes / 1048576.0:F2} MiB";
 
-        int totalCap = (StreamedContentLimitMiB ?? 64) + (StoredQueryLimitMiB ?? 32) + (LogAndApiCacheLimitMiB ?? 128) + (MediaCacheLimitMiB ?? 256);
-        TotalCacheEstimate = $"Cap {totalCap} MiB · Streamed ({StreamedContentLimitMiB} MiB) + Stored ({StoredQueryLimitMiB} MiB) + Log/API ({LogAndApiCacheLimitMiB} MiB) + Media ({MediaCacheLimitMiB} MiB)";
+        int chatLimit = ChatExplorerCacheLimitMiB ?? NoxChatExplorerCache.DefaultLimitMiB;
+        int totalCap = (StreamedContentLimitMiB ?? 64) + (StoredQueryLimitMiB ?? 32) + (LogAndApiCacheLimitMiB ?? 128) + chatLimit + (MediaCacheLimitMiB ?? 256);
+        TotalCacheEstimate = $"Cap {totalCap} MiB · Streamed ({StreamedContentLimitMiB} MiB) + Stored ({StoredQueryLimitMiB} MiB) + Log/API ({LogAndApiCacheLimitMiB} MiB) + Chats ({chatLimit} MiB, top {maxChats}) + Media ({MediaCacheLimitMiB} MiB)";
 
         if (GcHeapSummaryText == "--")
         {
@@ -555,6 +580,14 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void ClearChatExplorerCache()
+    {
+        _chatCache.Clear();
+        RefreshCacheStats();
+        StatusMessage = "Chat Explorer Zstd cache cleared.";
+    }
+
+    [RelayCommand]
     public void ClearMediaCache()
     {
         NoxMediaThumbnailCache.Clear(includeDisk: true);
@@ -572,13 +605,18 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
             return;
         }
 
-        int sLimit = StreamedContentLimitMiB ?? 64;
-        int qLimit = StoredQueryLimitMiB ?? 32;
-        int qSec = StoredQueryRetentionSeconds ?? 30;
-        int lLimit = LogAndApiCacheLimitMiB ?? 128;
-        int lChunks = LogAndApiDecodedChunkLimit ?? 32;
-        int mLimit = MediaCacheLimitMiB ?? 256;
-        int mCount = MediaCacheItemLimit ?? 500;
+        int sLimit = Math.Clamp(StreamedContentLimitMiB ?? 64, 1, 4096);
+        int qLimit = Math.Clamp(StoredQueryLimitMiB ?? 32, 1, 4096);
+        int qSec = Math.Clamp(StoredQueryRetentionSeconds ?? 30, 1, 86400);
+        int lLimit = Math.Clamp(LogAndApiCacheLimitMiB ?? 128, 16, 4096);
+        int lChunks = Math.Clamp(LogAndApiDecodedChunkLimit ?? 32, 4, 256);
+        int cLimit = Math.Clamp(ChatExplorerCacheLimitMiB ?? NoxChatExplorerCache.DefaultLimitMiB, 8, 4096);
+        int cChats = Math.Clamp(ChatExplorerMaxChats ?? NoxChatExplorerCache.DefaultMaxChats, 1, 256);
+        int mLimit = Math.Clamp(MediaCacheLimitMiB ?? 256, 16, 4096);
+        int mCount = Math.Clamp(MediaCacheItemLimit ?? 500, 50, 50000);
+
+        ChatExplorerCacheLimitMiB = cLimit;
+        ChatExplorerMaxChats = cChats;
 
         _cacheStore.Save(new NoxCacheSettingsStore.Settings
         {
@@ -588,6 +626,8 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
             StoredQueryRetentionSeconds = qSec,
             LogAndApiCacheLimitMiB = lLimit,
             LogAndApiDecodedChunkLimit = lChunks,
+            ChatExplorerCacheLimitMiB = cLimit,
+            ChatExplorerMaxChats = cChats,
             MediaCacheLimitMiB = mLimit,
             MediaCacheItemLimit = mCount,
         });
@@ -595,6 +635,7 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
         _historyCache.Configure(min, sLimit * 1048576L, qLimit * 1048576L, qSec);
         _logCache.Configure(lLimit * 1048576L, lChunks);
         _apiCache.Configure(lLimit * 1048576L / 2, lChunks / 2);
+        _chatCache.Configure(cLimit * 1048576L, cChats);
         NoxMediaThumbnailCache.Configure(mLimit, mCount);
 
         RefreshCacheStats();

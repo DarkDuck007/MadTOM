@@ -97,12 +97,14 @@
                                  Padding="6,2"
                                  VerticalAlignment="Center"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="2"
-                               Text="{Binding SelectedJob.ChatId, StringFormat='Chat: {0}', FallbackValue=''}"
-                               FontSize="11"
-                               FontFamily="{StaticResource MonoFontFamily}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Chat:" FontSize="11" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                        <SelectableTextBlock Text="{Binding SelectedJob.ChatId, FallbackValue=''}"
+                                             FontSize="11"
+                                             FontFamily="{StaticResource MonoFontFamily}"
+                                             Foreground="{DynamicResource TextSecondaryBrush}"
+                                             VerticalAlignment="Center"/>
+                    </StackPanel>
                     <TextBlock Grid.Column="3"
                                Text="{Binding SelectedJob.Status, StringFormat='Status: {0}', FallbackValue=''}"
                                FontSize="11"

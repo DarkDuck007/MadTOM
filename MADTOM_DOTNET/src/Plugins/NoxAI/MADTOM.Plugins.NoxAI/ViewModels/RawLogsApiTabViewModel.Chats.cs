@@ -2,11 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -25,7 +23,7 @@ public sealed partial class ChatGroupModel : ObservableObject
     public string Key { get; init; } = string.Empty;
     public long? ChatId { get; init; }
     [ObservableProperty][NotifyPropertyChangedFor(nameof(MetaLine))] private string _title = string.Empty;
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(MetaLine), nameof(IsGuest))] private string _chatType = string.Empty;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(MetaLine), nameof(ChatTypeDisplay), nameof(IsGuest))] private string _chatType = string.Empty;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(CountText))] private int _callCount;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(LastActiveText))] private long _lastActiveUnixNano;
 
@@ -33,17 +31,14 @@ public sealed partial class ChatGroupModel : ObservableObject
         ChatType.StartsWith("guest", StringComparison.OrdinalIgnoreCase) ||
         (ChatId.HasValue && ChatId.Value >= GuestChatIdMin && ChatId.Value <= GuestChatIdMax);
 
+    public bool HasChatId => ChatId.HasValue;
+    public string ChatIdText => ChatId.HasValue ? ChatId.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
+    public string ChatIdDisplay => ChatId.HasValue ? ChatId.Value.ToString(CultureInfo.InvariantCulture)
+        : Key == RawLogsApiTabViewModel.NoChatKey ? "no chat id" : "name match only";
+    public string ChatTypeDisplay => FormatChatType(ChatType, IsGuest);
+
     public string CountText => CallCount.ToString("N0", CultureInfo.InvariantCulture);
-    public string MetaLine
-    {
-        get
-        {
-            string id = ChatId.HasValue ? ChatId.Value.ToString(CultureInfo.InvariantCulture)
-                : Key == RawLogsApiTabViewModel.NoChatKey ? "no chat id" : "name match only";
-            string type = FormatChatType(ChatType, IsGuest);
-            return $"{type} · {id}";
-        }
-    }
+    public string MetaLine => $"{ChatTypeDisplay} · {ChatIdDisplay}";
 
     private static string FormatChatType(string chatType, bool isGuest)
     {
@@ -66,49 +61,42 @@ public sealed class ChatTraceRowModel
     public string TimestampText { get; init; } = string.Empty;
     public string Kind { get; init; } = string.Empty;
     public string Content { get; init; } = string.Empty;
+
+    public string KindForegroundHex => Kind switch
+    {
+        "user_reaction" => "#F472B6",
+        "bot_reaction" => "#34D399",
+        _ => "#A78BFA"
+    };
 }
 
 /// <summary>
 /// "Chats" sub-view: the Raw API Calls &amp; Payloads view grouped per chat. Chat identity comes from
 /// the call's trace context (chat_id), then from the probe's chat registry by exact title. Prompt text
 /// is never used to guess a chat: agy context-diff turns carry no chat header.
+/// Inactive chats and off-window calls are stored exclusively in <see cref="NoxChatExplorerCache"/>
+/// as merged Zstd blocks bounded by configurable memory (MiB) and Top-X chat limits.
 /// </summary>
 public sealed partial class RawLogsApiTabViewModel
 {
     public const string NoChatKey = "none";
-    public const int ChatViewCacheSize = 8;
+    public const int ChatViewCacheSize = NoxChatExplorerCache.DefaultMaxChats;
     private const int ChatInitialWindow = 150; // newest calls shown when a chat opens
     private const int ChatOlderStep = 100;     // added at the top when scrolling near it
     private const int MaxTraceEventsPerChat = 2000;
     private const int ChatFirstDetailWaveSize = 12;
     private const int ChatSubsequentDetailWaveSize = 16;
 
-    private sealed record CachedCallDetails(
-        string RequestJson,
-        string ResponseJson,
-        string ChatName,
-        IReadOnlyList<ParsedTurnItemModel> ParsedTurns,
-        IReadOnlyList<RawApiCallImageItem> Images);
-
-    private sealed class ChatViewCacheEntry
-    {
-        public string CacheKey { get; init; } = string.Empty;
-        public Dictionary<string, CachedCallDetails> Calls { get; } = new(StringComparer.Ordinal);
-        public bool TraceLoaded { get; set; }
-        public bool IsActive { get; set; }
-    }
-
     private readonly Dictionary<long, NoxChatItem> _chatRegistry = new();
     private readonly Dictionary<string, long> _chatTitleToId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _chatTitleToIdIgnoreCase = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ChatGroupModel> _chatGroupsByKey = new(StringComparer.Ordinal);
+    // Active chat's live trace rows only; inactive chats store compressed trace blocks in _chatCache
     private readonly Dictionary<long, List<ChatTraceRowModel>> _chatTraceRows = new();
     private readonly Dictionary<string, RawApiCallItemModel> _chatExtraCalls = new(StringComparer.Ordinal);
     private readonly HashSet<object> _chatHistoryMembers = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _chatContentSearchMatchCallIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _chatContentSearchMatchEventKeys = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, LinkedListNode<ChatViewCacheEntry>> _chatViewCacheMap = new(StringComparer.Ordinal);
-    private readonly LinkedList<ChatViewCacheEntry> _chatViewCacheLru = new();
     private readonly SemaphoreSlim _chatDetailSlots = new(4, 4);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _chatDetailInflight = new(StringComparer.Ordinal);
     private CancellationTokenSource _chatCts = new();
@@ -123,7 +111,8 @@ public sealed partial class RawLogsApiTabViewModel
     private readonly BulkObservableCollection<object> _chatHistory = new();
     public ObservableCollection<ChatGroupModel> ChatGroups { get; } = new();
     public ObservableCollection<object> ChatHistory => _chatHistory;
-    public int ChatViewCacheCount => _chatViewCacheMap.Count;
+    public int ChatViewCacheCount => _chatCache.CachedChatCount;
+    public int MaxCachedChats => _chatCache.MaxChats;
 
     [ObservableProperty] private string _chatFilter = string.Empty;
     [ObservableProperty] private ChatGroupModel? _selectedChatGroup;
@@ -152,11 +141,15 @@ public sealed partial class RawLogsApiTabViewModel
             _chatContentSearchMatchEventKeys.Clear();
             IsChatContentSearchActive = false;
             ChatContentSearchStatus = string.Empty;
+            if (SelectedNode != null && SelectedChatGroup != null)
+            {
+                _chatCache.FlushDecodedBlocks(SelectedNode.Id, SelectedChatGroup.Key);
+            }
             RebuildChatHistory(resetLimit: false);
         }
         else
         {
-            // Immediate fast local filter across cached records & metadata
+            // Immediate fast local filter across Zstd-cached chat blocks & metadata
             RunLocalChatContentFilter(value);
             RebuildChatHistory(resetLimit: false);
         }
@@ -169,6 +162,32 @@ public sealed partial class RawLogsApiTabViewModel
         CancelChatContentSearch();
         _chatContentSearchMatchCallIds.Clear();
         _chatContentSearchMatchEventKeys.Clear();
+
+        // Compress loaded calls & trace events of the previous chat into merged Zstd blocks in _chatCache,
+        // then unload all uncompressed JSON strings, ParsedTurns, Bitmaps, and trace rows from heap memory.
+        if (oldValue != null && !ReferenceEquals(oldValue, newValue))
+        {
+            CacheAndUnloadChatGroupDetails(oldValue);
+        }
+
+        bool traceAlreadyLoaded = false;
+        if (SelectedNode != null)
+        {
+            _chatCache.SetActiveChat(SelectedNode.Id, newValue?.Key);
+            if (newValue != null &&
+                _chatCache.TryGetTraceRows(SelectedNode.Id, newValue.Key, out var cachedTraces, out traceAlreadyLoaded))
+            {
+                if (newValue.ChatId is long cid && cachedTraces.Count > 0)
+                {
+                    _chatTraceRows[cid] = cachedTraces;
+                }
+            }
+        }
+        else
+        {
+            _chatCache.SetActiveChat(null, null);
+        }
+
         IsChatContentSearchActive = !string.IsNullOrWhiteSpace(ChatContentSearchQuery);
         if (IsChatContentSearchActive)
         {
@@ -179,23 +198,6 @@ public sealed partial class RawLogsApiTabViewModel
             ChatContentSearchStatus = string.Empty;
         }
 
-        // Snapshot parsed turns & decoded bitmaps into the bounded LRU chat view cache, then detach
-        // uncompressed details from the previous chat's call models so switching back is instant.
-        if (oldValue != null && !ReferenceEquals(oldValue, newValue))
-        {
-            CacheAndUnloadChatGroupDetails(oldValue.Key);
-        }
-
-        bool traceAlreadyLoaded = false;
-        if (newValue != null && SelectedNode != null &&
-            _chatViewCacheMap.TryGetValue(ChatViewCacheKey(SelectedNode.Id, newValue.Key), out var cachedNode))
-        {
-            _chatViewCacheLru.Remove(cachedNode);
-            _chatViewCacheLru.AddFirst(cachedNode);
-            cachedNode.Value.IsActive = true;
-            traceAlreadyLoaded = cachedNode.Value.TraceLoaded;
-        }
-
         RebuildChatHistory(resetLimit: true);
         ChatHistoryReset?.Invoke();
         if (newValue != null && newValue.Key != NoChatKey && !traceAlreadyLoaded)
@@ -204,152 +206,43 @@ public sealed partial class RawLogsApiTabViewModel
         }
     }
 
-    private static string ChatViewCacheKey(string nodeId, string groupKey) => nodeId + "\0" + groupKey;
-
-    private ChatViewCacheEntry GetOrCreateChatViewCacheEntry(string nodeId, string groupKey)
-    {
-        string key = ChatViewCacheKey(nodeId, groupKey);
-        if (_chatViewCacheMap.TryGetValue(key, out var existing))
-        {
-            _chatViewCacheLru.Remove(existing);
-            _chatViewCacheLru.AddFirst(existing);
-            return existing.Value;
-        }
-
-        var entry = new ChatViewCacheEntry { CacheKey = key };
-        var nodeRef = _chatViewCacheLru.AddFirst(entry);
-        _chatViewCacheMap[key] = nodeRef;
-        EvictChatViewCacheIfNeeded();
-        return entry;
-    }
-
-    private void EvictChatViewCacheIfNeeded()
-    {
-        while (_chatViewCacheLru.Count > ChatViewCacheSize)
-        {
-            var tail = _chatViewCacheLru.Last;
-            if (tail == null) break;
-            _chatViewCacheLru.RemoveLast();
-            _chatViewCacheMap.Remove(tail.Value.CacheKey);
-            if (!tail.Value.IsActive)
-            {
-                DisposeCachedEntryImages(tail.Value);
-            }
-        }
-    }
-
-    private void DisposeCachedEntryImages(ChatViewCacheEntry entry)
-    {
-        HashSet<Bitmap>? liveBitmaps = null;
-        if (SelectedApiCall is { Images.Count: > 0 } selectedCall)
-        {
-            liveBitmaps = new HashSet<Bitmap>(ReferenceEqualityComparer.Instance);
-            foreach (var img in selectedCall.Images)
-            {
-                if (img.Preview != null) liveBitmaps.Add(img.Preview);
-            }
-        }
-
-        foreach (var cached in entry.Calls.Values)
-        {
-            foreach (var img in cached.Images)
-            {
-                if (img.Preview != null && (liveBitmaps == null || !liveBitmaps.Contains(img.Preview)))
-                {
-                    img.Preview.Dispose();
-                }
-            }
-        }
-        entry.Calls.Clear();
-    }
-
     private void ClearChatViewCache()
     {
-        foreach (var entry in _chatViewCacheLru)
-        {
-            if (!entry.IsActive)
-            {
-                DisposeCachedEntryImages(entry);
-            }
-            else
-            {
-                entry.Calls.Clear();
-            }
-        }
-        _chatViewCacheLru.Clear();
-        _chatViewCacheMap.Clear();
+        _chatTraceRows.Clear();
+        _chatCache.FlushDecodedBlocks();
     }
 
-    private void CacheAndUnloadChatGroupDetails(string groupKey)
+    private void CacheAndUnloadChatGroupDetails(ChatGroupModel group)
     {
         var node = SelectedNode;
         if (node == null) return;
 
-        ChatViewCacheEntry? entry = null;
+        var loadedCalls = new List<RawApiCallItemModel>();
         foreach (var call in AllKnownCalls())
         {
             if (call.IsDetailsLoaded &&
                 !ReferenceEquals(call, SelectedApiCall) &&
-                ChatKeyOf(call) == groupKey &&
-                _apiCache.HasFullRecord(node.Id, call.CallId))
+                ChatKeyOf(call) == group.Key)
             {
-                entry ??= GetOrCreateChatViewCacheEntry(node.Id, groupKey);
-                if (entry.Calls.TryGetValue(call.CallId, out var prev))
-                {
-                    // Dispose any old bitmaps that are no longer referenced by the updated call images
-                    var keep = new HashSet<Bitmap>(call.Images.Where(i => i.Preview != null).Select(i => i.Preview!), ReferenceEqualityComparer.Instance);
-                    foreach (var oldImg in prev.Images)
-                    {
-                        if (oldImg.Preview != null && !keep.Contains(oldImg.Preview))
-                            oldImg.Preview.Dispose();
-                    }
-                }
-
-                entry.Calls[call.CallId] = new CachedCallDetails(
-                    call.RequestJson,
-                    call.ResponseJson,
-                    call.ChatName,
-                    call.ParsedTurns.ToArray(),
-                    call.Images.ToArray());
-
-                call.DetachDetailsWithoutDisposing();
+                loadedCalls.Add(call);
             }
         }
 
-        if (entry != null)
+        IReadOnlyList<ChatTraceRowModel>? traceSnapshot = null;
+        if (group.ChatId is long cid && _chatTraceRows.Remove(cid, out var rows))
         {
-            entry.IsActive = false;
+            traceSnapshot = rows;
         }
-        else if (_chatViewCacheMap.TryGetValue(ChatViewCacheKey(node.Id, groupKey), out var existing))
-        {
-            existing.Value.IsActive = false;
-        }
-    }
 
-    private bool TryRestoreCachedCallDetails(string nodeId, string groupKey, IReadOnlyList<RawApiCallItemModel> shown)
-    {
-        if (!_chatViewCacheMap.TryGetValue(ChatViewCacheKey(nodeId, groupKey), out var cachedNode))
-            return false;
-
-        var entry = cachedNode.Value;
-        entry.IsActive = true;
-        bool restoredAny = false;
-        foreach (var call in shown)
+        if (loadedCalls.Count > 0 || traceSnapshot != null)
         {
-            if (call.IsDetailsLoaded) continue;
-            if (entry.Calls.TryGetValue(call.CallId, out var cached))
-            {
-                call.RequestJson = cached.RequestJson;
-                call.ResponseJson = cached.ResponseJson;
-                call.ReplaceImages(cached.Images);
-                call.ReplaceParsedTurns(cached.ParsedTurns);
-                if (string.IsNullOrEmpty(call.ChatName) && !string.IsNullOrEmpty(cached.ChatName))
-                    call.ChatName = cached.ChatName;
-                call.IsDetailsLoaded = true;
-                restoredAny = true;
-            }
+            _chatCache.PutChatCalls(node.Id, group.Key, loadedCalls, traceSnapshot);
         }
-        return restoredAny;
+
+        foreach (var call in loadedCalls)
+        {
+            call.UnloadDetails();
+        }
     }
 
     // ------------------------------------------------------------------ identity
@@ -414,14 +307,31 @@ public sealed partial class RawLogsApiTabViewModel
     private void IngestChatTraceEvent(NoxChatTraceEvent trace)
     {
         if (trace.TraceContext?.HasChatId != true || string.IsNullOrEmpty(trace.EventId)) return;
-        AddTraceRow(trace.TraceContext.ChatId, trace);
-        if (IsChatsViewActive && SelectedChatGroup?.ChatId == trace.TraceContext.ChatId)
-            OnApiCallsAddedForChats(Array.Empty<RawApiCallItemModel>());
+        long chatId = trace.TraceContext.ChatId;
+
+        if (SelectedChatGroup?.ChatId == chatId)
+        {
+            if (AddTraceRow(chatId, trace) && IsChatsViewActive)
+            {
+                OnApiCallsAddedForChats(Array.Empty<RawApiCallItemModel>());
+            }
+            return;
+        }
+
+        // Inactive chat: update compressed Zstd trace block in _chatCache if cached, without retaining raw rows
+        var node = SelectedNode;
+        string chatKey = ChatKey(chatId);
+        if (node != null && _chatCache.TryGetTraceRows(node.Id, chatKey, out var cachedRows, out bool traceLoaded))
+        {
+            if (AppendTraceRowToList(cachedRows, trace))
+            {
+                _chatCache.PutTraceRows(node.Id, chatKey, cachedRows, traceLoaded);
+            }
+        }
     }
 
-    private bool AddTraceRow(long chatId, NoxChatTraceEvent trace)
+    private static bool AppendTraceRowToList(List<ChatTraceRowModel> rows, NoxChatTraceEvent trace)
     {
-        if (!_chatTraceRows.TryGetValue(chatId, out var rows)) _chatTraceRows[chatId] = rows = new();
         string key = "event:" + trace.EventId;
         if (rows.Any(r => r.Key == key)) return false;
         string content = trace.Content ?? string.Empty;
@@ -429,12 +339,20 @@ public sealed partial class RawLogsApiTabViewModel
             content += (content.Length > 0 ? "  " : string.Empty) + string.Join("  ", trace.Attributes.Select(a => $"{a.Key}={a.Value}"));
         rows.Add(new ChatTraceRowModel
         {
-            Key = key, TimestampUnixNano = trace.TimestampUnixNano, Kind = trace.Kind,
+            Key = key,
+            TimestampUnixNano = trace.TimestampUnixNano,
+            Kind = trace.Kind,
             TimestampText = FormatLocalTime(trace.TimestampUnixNano),
             Content = content.Length > 4000 ? content[..4000] + " …" : content,
         });
         if (rows.Count > MaxTraceEventsPerChat) rows.RemoveRange(0, rows.Count - MaxTraceEventsPerChat);
         return true;
+    }
+
+    private bool AddTraceRow(long chatId, NoxChatTraceEvent trace)
+    {
+        if (!_chatTraceRows.TryGetValue(chatId, out var rows)) _chatTraceRows[chatId] = rows = new();
+        return AppendTraceRowToList(rows, trace);
     }
 
     [RelayCommand]
@@ -446,6 +364,7 @@ public sealed partial class RawLogsApiTabViewModel
         CancelChatLoads();
         CancelChatContentSearch();
         ClearChatViewCache();
+        _chatCache.SetActiveChat(null, null);
         _chatRegistry.Clear(); _chatTitleToId.Clear(); _chatTitleToIdIgnoreCase.Clear(); _chatGroupsByKey.Clear();
         _chatTraceRows.Clear(); _chatExtraCalls.Clear(); _chatHistoryMembers.Clear();
         _chatContentSearchMatchCallIds.Clear(); _chatContentSearchMatchEventKeys.Clear();
@@ -666,18 +585,35 @@ public sealed partial class RawLogsApiTabViewModel
         var shown = calls.Take(_chatVisibleLimit).ToList();
         ChatHasOlder = calls.Count > shown.Count;
 
-        // Restore cached parsed turns & bitmaps on cache hit before detaching/loading
-        TryRestoreCachedCallDetails(node.Id, group.Key, shown);
+        // Batch-restore Zstd-cached parsed turns & deduplicated images on cache hit
+        _chatCache.RestoreCalls(node.Id, group.Key, shown);
 
-        // Unload details of calls in this chat that fell outside the visible window so memory remains Zstd-compressed
+        // Compress & unload details of calls in this chat that fell outside the visible window
         var shownSet = new HashSet<RawApiCallItemModel>(shown, ReferenceEqualityComparer.Instance);
+        List<RawApiCallItemModel>? outsideLoaded = null;
         foreach (var c in allChatCalls)
         {
-            if (c.IsDetailsLoaded && !shownSet.Contains(c) && !ReferenceEquals(c, SelectedApiCall) &&
-                _apiCache.HasFullRecord(node.Id, c.CallId))
+            if (c.IsDetailsLoaded && !shownSet.Contains(c) && !ReferenceEquals(c, SelectedApiCall))
             {
-                c.UnloadDetails();
+                if (!_chatCache.HasCall(node.Id, group.Key, c.CallId))
+                {
+                    (outsideLoaded ??= new List<RawApiCallItemModel>()).Add(c);
+                }
+                else
+                {
+                    c.UnloadDetails();
+                }
             }
+        }
+        if (outsideLoaded != null)
+        {
+            _chatCache.PutChatCalls(node.Id, group.Key, outsideLoaded);
+            foreach (var c in outsideLoaded) c.UnloadDetails();
+        }
+
+        if (!filterBySearch)
+        {
+            _chatCache.FlushDecodedBlocks(node.Id, group.Key);
         }
 
         var entries = new List<(long Ts, object Item)>(shown.Count);
@@ -697,6 +633,7 @@ public sealed partial class RawLogsApiTabViewModel
         // Chronological, like a chat: oldest at the top, newest at the bottom (the view opens at the bottom).
         var ordered = entries.OrderBy(e => e.Ts).Select(e => e.Item).ToList();
         SyncChatHistory(ordered, reset: resetLimit);
+        ApplyReactionDiffsToChatBubbles();
 
         string trace = _chatTraceSupported == false ? " · probe has no per-chat trace index (only loaded calls shown)" : string.Empty;
         if (filterBySearch)
@@ -729,10 +666,11 @@ public sealed partial class RawLogsApiTabViewModel
         var node = SelectedNode;
         if (group == null || node == null) return;
 
+        var cachedPayloads = _chatCache.ReadCachedCallPayloads(node.Id, group.Key);
         int uncachedCount = 0;
         foreach (var call in AllKnownCalls().Where(c => ChatKeyOf(c) == group.Key))
         {
-            if (MatchesChatCallQuery(node.Id, call, q, out bool hadPayload))
+            if (MatchesChatCallQuery(node.Id, group.Key, call, q, cachedPayloads, out bool hadPayload))
             {
                 _chatContentSearchMatchCallIds.Add(call.CallId);
             }
@@ -756,11 +694,17 @@ public sealed partial class RawLogsApiTabViewModel
 
         int totalMatches = _chatContentSearchMatchCallIds.Count + _chatContentSearchMatchEventKeys.Count;
         ChatContentSearchStatus = uncachedCount > 0
-            ? $"{totalMatches:N0} match(es) in cached memory ({uncachedCount:N0} uncached calls on probe — press Enter to search all)"
+            ? $"{totalMatches:N0} match(es) in Zstd cache ({uncachedCount:N0} uncached calls on probe — press Enter to search all)"
             : $"{totalMatches:N0} match(es) for \"{rawQuery.Trim()}\"";
     }
 
-    private bool MatchesChatCallQuery(string nodeId, RawApiCallItemModel call, string normalizedQuery, out bool hadPayload)
+    private bool MatchesChatCallQuery(
+        string nodeId,
+        string groupKey,
+        RawApiCallItemModel call,
+        string normalizedQuery,
+        IReadOnlyDictionary<string, (string RequestJson, string ResponseJson)>? predecodedChatPayloads,
+        out bool hadPayload)
     {
         hadPayload = false;
         if (MatchesApiFilter(call, normalizedQuery))
@@ -776,6 +720,20 @@ public sealed partial class RawLogsApiTabViewModel
                 FindLiteral(NormalizeApiFilter(call.ResponseJson), normalizedQuery, false).Start >= 0)
                 return true;
             return false;
+        }
+
+        if (predecodedChatPayloads != null && predecodedChatPayloads.TryGetValue(call.CallId, out var cachedPair))
+        {
+            hadPayload = true;
+            return FindLiteral(NormalizeApiFilter(cachedPair.RequestJson), normalizedQuery, false).Start >= 0 ||
+                   FindLiteral(NormalizeApiFilter(cachedPair.ResponseJson), normalizedQuery, false).Start >= 0;
+        }
+
+        if (_chatCache.TryGetCallPlaintext(nodeId, groupKey, call.CallId, out string cachedReq, out string cachedResp))
+        {
+            hadPayload = true;
+            return FindLiteral(NormalizeApiFilter(cachedReq), normalizedQuery, false).Start >= 0 ||
+                   FindLiteral(NormalizeApiFilter(cachedResp), normalizedQuery, false).Start >= 0;
         }
 
         var record = _apiCache.GetRecord(nodeId, call.CallId);
@@ -839,11 +797,22 @@ public sealed partial class RawLogsApiTabViewModel
 
             int scanned = 0;
             var client = _nodeManager.GetClient(node);
+            var zstdBatch = new List<RawApiCallItemModel>(16);
+            var predecodedChatPayloads = _chatCache.ReadCachedCallPayloads(node.Id, group.Key);
+
+            void FlushSearchBatch()
+            {
+                if (zstdBatch.Count == 0) return;
+                _chatCache.PutChatCalls(node.Id, group.Key, zstdBatch);
+                foreach (var prepared in zstdBatch) DisposeImages(prepared);
+                zstdBatch.Clear();
+            }
+
             foreach (var call in chatCalls)
             {
                 token.ThrowIfCancellationRequested();
                 scanned++;
-                if (MatchesChatCallQuery(node.Id, call, q, out bool hadPayload))
+                if (MatchesChatCallQuery(node.Id, group.Key, call, q, predecodedChatPayloads, out bool hadPayload))
                 {
                     _chatContentSearchMatchCallIds.Add(call.CallId);
                     continue;
@@ -860,28 +829,41 @@ public sealed partial class RawLogsApiTabViewModel
                                 cancellationToken: token).ResponseAsync.ConfigureAwait(false), token);
                         if (fullRec != null && !string.IsNullOrEmpty(fullRec.CallId))
                         {
-                            _apiCache.PutFullRecord(node.Id, fullRec);
-                            string reqText = FormatJsonForDisplay(fullRec.RawRequestJson);
-                            string respText = FormatJsonForDisplay(fullRec.RawResponseJson);
-                            if (FindLiteral(NormalizeApiFilter(reqText), q, false).Start >= 0 ||
-                                FindLiteral(NormalizeApiFilter(respText), q, false).Start >= 0 ||
+                            var prepared = await Task.Run(() => PrepareDetails(call, fullRec, token), token);
+                            zstdBatch.Add(prepared);
+                            if (zstdBatch.Count >= 16)
+                            {
+                                await Task.Run(FlushSearchBatch, token);
+                            }
+
+                            if (FindLiteral(NormalizeApiFilter(prepared.RequestJson), q, false).Start >= 0 ||
+                                FindLiteral(NormalizeApiFilter(prepared.ResponseJson), q, false).Start >= 0 ||
                                 FindLiteral(NormalizeApiFilter(fullRec.ErrorMessage), q, false).Start >= 0)
                             {
                                 _chatContentSearchMatchCallIds.Add(call.CallId);
                             }
                         }
                     }
-                    catch (OperationCanceledException) { throw; }
+                    catch (OperationCanceledException)
+                    {
+                        foreach (var p in zstdBatch) DisposeImages(p);
+                        zstdBatch.Clear();
+                        throw;
+                    }
                     catch { }
                 }
 
-                if (scanned % 8 == 0)
+                if (scanned % 16 == 0)
                 {
+                    await Task.Run(FlushSearchBatch, token);
                     int currentMatches = _chatContentSearchMatchCallIds.Count + _chatContentSearchMatchEventKeys.Count;
                     ChatContentSearchStatus = $"Searching {scanned:N0}/{chatCalls.Count:N0} calls ({currentMatches:N0} matches)…";
                     RebuildChatHistory(resetLimit: false);
                 }
             }
+
+            await Task.Run(FlushSearchBatch, token);
+            _chatCache.FlushDecodedBlocks(node.Id, group.Key);
 
             int finalMatches = _chatContentSearchMatchCallIds.Count + _chatContentSearchMatchEventKeys.Count;
             ChatContentSearchStatus = $"Found {finalMatches:N0} match(es) across {chatCalls.Count:N0} calls for \"{rawQuery}\".";
@@ -906,6 +888,10 @@ public sealed partial class RawLogsApiTabViewModel
         _chatContentSearchMatchEventKeys.Clear();
         IsChatContentSearchActive = false;
         ChatContentSearchStatus = string.Empty;
+        if (SelectedNode != null && SelectedChatGroup != null)
+        {
+            _chatCache.FlushDecodedBlocks(SelectedNode.Id, SelectedChatGroup.Key);
+        }
         RebuildChatHistory(resetLimit: false);
     }
 
@@ -1016,12 +1002,11 @@ public sealed partial class RawLogsApiTabViewModel
 
     /// <summary>
     /// Prefetches and parses full payloads bottom-up (newest first, matching the bottom-anchored chat view).
-    /// Wave 0 decodes/fetches the newest calls visible at the bottom immediately with bounded parallelism;
-    /// older calls follow in coalesced waves off the UI thread. Stale or canceled results are discarded.
+    /// Coalesces each completed wave directly into <see cref="NoxChatExplorerCache"/> Zstd blocks so
+    /// Chat Explorer achieves maximum cross-call Zstd compression without bloating Raw API Call cache.
     /// </summary>
     private async Task LoadChatCallDetailsAsync(NoxNodeModel node, string groupKey, List<RawApiCallItemModel> calls, CancellationToken token)
     {
-        // `calls` is newest-first; skip anything already loaded or being fetched by another refresh
         var pending = calls.Where(c => !c.IsDetailsLoaded && _chatDetailInflight.TryAdd(c.CallId, 0)).ToList();
         if (pending.Count == 0) return;
 
@@ -1037,9 +1022,20 @@ public sealed partial class RawLogsApiTabViewModel
             }
             if (batch.Count == 0) return;
 
+            // Merge the wave's calls into the chat's Zstd block off the UI thread in one pass
+            if (SelectedNode == node)
+            {
+                await Task.Run(() =>
+                {
+                    var preparedModels = batch.Select(b => b.Prepared).ToList();
+                    _chatCache.PutChatCalls(node.Id, groupKey, preparedModels);
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
+
             await RunOnUiAsync(() =>
             {
                 bool stale = token.IsCancellationRequested || SelectedNode != node || SelectedChatGroup?.Key != groupKey;
+                bool appliedAny = false;
                 foreach (var (target, prepared) in batch)
                 {
                     if (stale || target.IsDetailsLoaded)
@@ -1048,6 +1044,11 @@ public sealed partial class RawLogsApiTabViewModel
                         continue;
                     }
                     ApplyPreparedDetails(target, prepared);
+                    appliedAny = true;
+                }
+                if (appliedAny && !stale)
+                {
+                    ApplyReactionDiffsToChatBubbles();
                 }
             }, priority).ConfigureAwait(false);
         }
@@ -1075,6 +1076,12 @@ public sealed partial class RawLogsApiTabViewModel
 
                 foreach (var call in wave)
                 {
+                    if (call.IsDetailsLoaded || _chatCache.HasCall(node.Id, groupKey, call.CallId))
+                    {
+                        _chatDetailInflight.TryRemove(call.CallId, out _);
+                        continue;
+                    }
+
                     var cached = _apiCache.GetRecord(node.Id, call.CallId);
                     if (cached != null && (!string.IsNullOrWhiteSpace(cached.RawRequestJson) || !string.IsNullOrWhiteSpace(cached.RawResponseJson)))
                     {
@@ -1127,7 +1134,6 @@ public sealed partial class RawLogsApiTabViewModel
                                 record = await _nodeManager.GetClient(node).GetApiCallDetailAsync(
                                     new NoxApiCallDetailRequest { NodeId = node.Id, CallId = call.CallId }, cancellationToken: token).ResponseAsync.ConfigureAwait(false);
                                 if (record == null || record.CallId != call.CallId) return;
-                                _apiCache.PutFullRecord(node.Id, record);
                             }
                             var prepared = PrepareDetails(call, record, token);
                             readyQueue.Enqueue((call, prepared));
@@ -1149,6 +1155,10 @@ public sealed partial class RawLogsApiTabViewModel
             for (int j = offset; j < pending.Count; j++)
                 _chatDetailInflight.TryRemove(pending[j].CallId, out _);
             while (readyQueue.TryDequeue(out var remaining)) DisposeImages(remaining.Prepared);
+            if (!IsChatContentSearchActive)
+            {
+                _chatCache.FlushDecodedBlocks(node.Id, groupKey);
+            }
         }
     }
 
@@ -1177,6 +1187,55 @@ public sealed partial class RawLogsApiTabViewModel
         target.ReplaceParsedTurns(prepared.ParsedTurns.ToArray());
         if (string.IsNullOrEmpty(target.ChatName) && !string.IsNullOrEmpty(prepared.ChatName)) target.ChatName = prepared.ChatName;
         target.IsDetailsLoaded = true;
+    }
+
+    /// <summary>
+    /// Propagates chronological <c>[REACTIONS #ID]</c> diff entries (from later agy warm turns) onto
+    /// matching message bubbles in the visible chat history while keeping the diff entries intact.
+    /// </summary>
+    internal void ApplyReactionDiffsToChatBubbles()
+    {
+        Dictionary<long, string>? latestByMsgId = null;
+        foreach (var item in _chatHistory)
+        {
+            if (item is not RawApiCallItemModel call || !call.HasParsedTurns) continue;
+            foreach (var turn in call.ParsedTurns)
+            {
+                if (!turn.HasChatEntries) continue;
+                foreach (var entry in turn.ChatEntries)
+                {
+                    if (entry.MessageId is long mid && entry.HasReactions)
+                    {
+                        (latestByMsgId ??= new())[mid] = entry.ReactionsText;
+                    }
+                    else if (string.Equals(entry.Header, "[CONTEXT DIFF]", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (var (diffMid, rxText) in NoxChatSessionParser.ExtractReactionDiffs(entry.Body))
+                        {
+                            (latestByMsgId ??= new())[diffMid] = rxText;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (latestByMsgId == null || latestByMsgId.Count == 0) return;
+
+        foreach (var item in _chatHistory)
+        {
+            if (item is not RawApiCallItemModel call || !call.HasParsedTurns) continue;
+            foreach (var turn in call.ParsedTurns)
+            {
+                if (!turn.HasChatEntries) continue;
+                foreach (var entry in turn.ChatEntries)
+                {
+                    if (entry.MessageId is long mid && latestByMsgId.TryGetValue(mid, out var rxText))
+                    {
+                        entry.SetReactions(rxText);
+                    }
+                }
+            }
+        }
     }
 
     private static void DisposeImages(RawApiCallItemModel prepared)
@@ -1222,7 +1281,6 @@ public sealed partial class RawLogsApiTabViewModel
                 if (token.IsCancellationRequested || SelectedNode != node) return false;
                 _chatTraceSupported = true;
 
-                // Build call summary models and cache records off the UI thread
                 List<RawApiCallItemModel>? builtModels = null;
                 if (response.Calls.Count > 0)
                 {
@@ -1243,8 +1301,6 @@ public sealed partial class RawLogsApiTabViewModel
                                 token.ThrowIfCancellationRequested();
                                 models.Add(BuildApiCallItemModel(record));
                             }
-                            _apiCache.PutRecords(node.Id, unseen);
-                            _apiCache.FlushPending(node.Id);
                             return models;
                         }, token);
                     }
@@ -1272,8 +1328,6 @@ public sealed partial class RawLogsApiTabViewModel
 
                     if (pageChanged) pendingUiFlush = true;
 
-                    // Publish page 0 immediately so the user sees history without waiting for remaining pages;
-                    // coalesce subsequent pages every 4 pages.
                     if (pendingUiFlush && (page == 0 || page % 4 == 3) && SelectedChatGroup?.Key == groupKey)
                     {
                         pendingUiFlush = false;
@@ -1295,9 +1349,17 @@ public sealed partial class RawLogsApiTabViewModel
             await RunOnUiAsync(() =>
             {
                 if (token.IsCancellationRequested || SelectedNode != node) return;
-                var cacheEntry = GetOrCreateChatViewCacheEntry(node.Id, groupKey);
-                cacheEntry.TraceLoaded = true;
-                cacheEntry.IsActive = SelectedChatGroup?.Key == groupKey;
+                IReadOnlyList<ChatTraceRowModel> traceSnapshot = Array.Empty<ChatTraceRowModel>();
+                if (chatId.HasValue && _chatTraceRows.TryGetValue(chatId.Value, out var liveRows))
+                {
+                    traceSnapshot = liveRows.ToArray();
+                    if (SelectedChatGroup?.Key != groupKey)
+                    {
+                        _chatTraceRows.Remove(chatId.Value);
+                    }
+                }
+
+                _chatCache.PutTraceRows(node.Id, groupKey, traceSnapshot, traceLoaded: true);
 
                 if (pendingUiFlush && SelectedChatGroup?.Key == groupKey)
                 {
@@ -1323,7 +1385,7 @@ public sealed partial class RawLogsApiTabViewModel
         }
         catch (OperationCanceledException) { return false; }
         catch (RpcException) { return false; }
-        return !token.IsCancellationRequested && SelectedNode == node;
+        return !token.IsCancellationRequested && SelectedNode != node ? false : !token.IsCancellationRequested;
     }
 
     private static string FormatLocalTime(long unixNano) => unixNano > 0

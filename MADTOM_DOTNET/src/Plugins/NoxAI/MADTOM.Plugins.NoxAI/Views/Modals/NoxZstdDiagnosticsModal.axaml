@@ -25,7 +25,7 @@
                 PointerPressed="OnContainerPointerPressed">
             <Grid Margin="24" RowDefinitions="Auto,*">
                 <!-- Modal Header -->
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,16">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <Border Classes="modal-icon-badge">
                             <TextBlock Text="🗜️" FontSize="12" FontFamily="{StaticResource EmojiFontFamily}" Foreground="White"/>
@@ -36,13 +36,22 @@
                                        FontWeight="Bold"
                                        FontSize="14"
                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Real-time frame compression, in-memory buffers &amp; transport statistics"
+                            <TextBlock Text="Real-time Zstd block caches (Logs, Raw API &amp; Chat Explorer), quotas &amp; transport"
                                        FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </StackPanel>
 
                     <Button Grid.Column="1"
+                            Command="{Binding RefreshZstdDiagnosticsCommand}"
+                            Padding="8,4"
+                            Margin="0,0,8,0"
+                            FontSize="11"
+                            ToolTip.Tip="Refresh compression stats">
+                        <TextBlock Text="⟳ Refresh" FontSize="11"/>
+                    </Button>
+
+                    <Button Grid.Column="2"
                             Classes="modal-close-btn"
                             Command="{Binding CloseZstdDiagnosticsCommand}"
                             ToolTip.Tip="Close diagnostics"

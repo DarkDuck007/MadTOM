@@ -1,5 +1,6 @@
 using System;
 using Avalonia;
+using MADTOM.PluginContracts;
 
 namespace MADTOM.Plugins.NoxAI.App;
 
@@ -13,6 +14,7 @@ internal static class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
+            .WithUnicodeFontFallbacks()
             .LogToTrace();
 }
 

@@ -94,6 +94,7 @@ const (
 	NoxChatControlService_GetAgySessions_FullMethodName             = "/madtom.v1.NoxChatControlService/GetAgySessions"
 	NoxChatControlService_ListBans_FullMethodName                   = "/madtom.v1.NoxChatControlService/ListBans"
 	NoxChatControlService_BanAction_FullMethodName                  = "/madtom.v1.NoxChatControlService/BanAction"
+	NoxChatControlService_NoxLabCall_FullMethodName                 = "/madtom.v1.NoxChatControlService/NoxLabCall"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -199,6 +200,8 @@ type NoxChatControlServiceClient interface {
 	// Global abuse bans (NoxChat src/moderation/bans.py)
 	ListBans(ctx context.Context, in *NoxBanListRequest, opts ...grpc.CallOption) (*NoxBanListResponse, error)
 	BanAction(ctx context.Context, in *NoxBanActionRequest, opts ...grpc.CallOption) (*NoxBanActionResponse, error)
+	// Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
+	NoxLabCall(ctx context.Context, in *NoxLabCallRequest, opts ...grpc.CallOption) (*NoxLabCallResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -986,6 +989,16 @@ func (c *noxChatControlServiceClient) BanAction(ctx context.Context, in *NoxBanA
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) NoxLabCall(ctx context.Context, in *NoxLabCallRequest, opts ...grpc.CallOption) (*NoxLabCallResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxLabCallResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_NoxLabCall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1089,6 +1102,8 @@ type NoxChatControlServiceServer interface {
 	// Global abuse bans (NoxChat src/moderation/bans.py)
 	ListBans(context.Context, *NoxBanListRequest) (*NoxBanListResponse, error)
 	BanAction(context.Context, *NoxBanActionRequest) (*NoxBanActionResponse, error)
+	// Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
+	NoxLabCall(context.Context, *NoxLabCallRequest) (*NoxLabCallResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1323,6 +1338,9 @@ func (UnimplementedNoxChatControlServiceServer) ListBans(context.Context, *NoxBa
 }
 func (UnimplementedNoxChatControlServiceServer) BanAction(context.Context, *NoxBanActionRequest) (*NoxBanActionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BanAction not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) NoxLabCall(context.Context, *NoxLabCallRequest) (*NoxLabCallResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method NoxLabCall not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -2674,6 +2692,24 @@ func _NoxChatControlService_BanAction_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_NoxLabCall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxLabCallRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).NoxLabCall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_NoxLabCall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).NoxLabCall(ctx, req.(*NoxLabCallRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2968,6 +3004,10 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "BanAction",
 			Handler:    _NoxChatControlService_BanAction_Handler,
+		},
+		{
+			MethodName: "NoxLabCall",
+			Handler:    _NoxChatControlService_NoxLabCall_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

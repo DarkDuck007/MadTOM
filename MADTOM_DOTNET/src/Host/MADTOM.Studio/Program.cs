@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Avalonia;
 using Avalonia.LinuxFramebuffer;
+using MADTOM.PluginContracts;
 
 namespace MADTOM.Console;
 
@@ -88,6 +89,7 @@ internal sealed class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
+            .WithUnicodeFontFallbacks()
             .With(new X11PlatformOptions
             {
                 OverlayPopups = true
@@ -103,5 +105,6 @@ internal sealed class Program
             .UseSkia()
             .UseHarfBuzz()
             .WithInterFont()
+            .WithUnicodeFontFallbacks()
             .LogToTrace();
 }

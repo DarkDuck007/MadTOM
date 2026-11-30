@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:MADTOM.Plugins.NoxAI.ViewModels"
              xmlns:controls="clr-namespace:MadTOM.Controls;assembly=MADTOM.Plugins.Telemetry"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="640"
              x:Class="MADTOM.Plugins.NoxAI.Views.Modals.NoxSettingsModal"
              x:DataType="vm:NoxSettingsViewModel">
 
@@ -73,7 +73,7 @@
                 BorderThickness="1"
                 CornerRadius="16"
                 Width="760"
-                Height="640"
+                Height="660"
                 Padding="24"
                 BoxShadow="0 14 36 #C0000000"
                 HorizontalAlignment="Center"
@@ -90,7 +90,7 @@
                                        FontWeight="Bold"
                                        FontSize="14"
                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Manage nodes, SSH-style keys, mDNS discovery, separate caches, GC, and preload"
+                            <TextBlock Text="Manage nodes, SSH-style keys, mDNS discovery, separate Zstd caches, GC, and preload"
                                        FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
@@ -250,12 +250,12 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10" Margin="0,10,0,0">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="CLIENT CACHES (SEPARATE LOG VS STREAMED CONTENT CACHES)" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="CLIENT CACHES (SEPARATE ZSTD &amp; STREAMED CONTENT CACHES)" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
                                     <Button Grid.Column="1" Command="{Binding RefreshCacheStatsCommand}" Content="Refresh Stats" Padding="6,2" FontSize="10"/>
                                 </Grid>
 
                                 <Border Background="{DynamicResource DarkBaseBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                    <Grid ColumnDefinitions="*,120,130,60" RowDefinitions="22,32,Auto,Auto,32,Auto,Auto,32,Auto,Auto,32,Auto" RowSpacing="6">
+                                    <Grid ColumnDefinitions="*,120,130,60" RowDefinitions="22,32,Auto,Auto,32,Auto,Auto,32,Auto,Auto,32,Auto,Auto,32,Auto" RowSpacing="6">
                                         <TextBlock Text="Cache Group" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
                                         <TextBlock Grid.Column="1" Text="Limit (MiB)" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
                                         <TextBlock Grid.Column="2" Text="Retention / Count" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
@@ -294,21 +294,32 @@
 
                                         <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Text="{Binding LogAndApiCacheUsage}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
 
-                                        <!-- Row 10: Stickers & GIFs media cache -->
-                                        <TextBlock Grid.Row="10" Text="Stickers &amp; GIFs media cache" FontSize="11" VerticalAlignment="Center"/>
-                                        <NumericUpDown Grid.Row="10" Grid.Column="1" Margin="0,0,6,0" Classes="performance-number" Minimum="16" Maximum="4096" Increment="32" FormatString="0" ClipValueToMinMax="True" Value="{Binding MediaCacheLimitMiB, Mode=TwoWay}"/>
+                                        <!-- Row 10: Chat explorer Zstd cache -->
+                                        <TextBlock Grid.Row="10" Text="Chat explorer Zstd cache" FontSize="11" VerticalAlignment="Center"/>
+                                        <NumericUpDown Grid.Row="10" Grid.Column="1" Margin="0,0,6,0" Classes="performance-number" Minimum="8" Maximum="4096" Increment="16" FormatString="0" ClipValueToMinMax="True" Value="{Binding ChatExplorerCacheLimitMiB, Mode=TwoWay}" ToolTip.Tip="Maximum memory budget (MiB) for Zstd-compressed chat explorer history. Oldest chats/blocks are evicted when exceeded."/>
                                         <Grid Grid.Row="10" Grid.Column="2" ColumnDefinitions="84,*">
+                                            <NumericUpDown Classes="performance-number" Minimum="1" Maximum="256" Increment="1" FormatString="0" ClipValueToMinMax="True" Value="{Binding ChatExplorerMaxChats, Mode=TwoWay}" ToolTip.Tip="Top X most recent chats kept in Zstd cache (default 10). Oldest chats are evicted first."/>
+                                            <TextBlock Grid.Column="1" Text="chats" FontSize="10" VerticalAlignment="Center" Margin="4,0,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </Grid>
+                                        <Button Grid.Row="10" Grid.Column="3" Command="{Binding ClearChatExplorerCacheCommand}" Content="Clear" Padding="4,2" VerticalAlignment="Center"/>
+
+                                        <TextBlock Grid.Row="11" Grid.ColumnSpan="4" Text="{Binding ChatExplorerCacheUsage}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+
+                                        <!-- Row 13: Stickers & GIFs media cache -->
+                                        <TextBlock Grid.Row="13" Text="Stickers &amp; GIFs media cache" FontSize="11" VerticalAlignment="Center"/>
+                                        <NumericUpDown Grid.Row="13" Grid.Column="1" Margin="0,0,6,0" Classes="performance-number" Minimum="16" Maximum="4096" Increment="32" FormatString="0" ClipValueToMinMax="True" Value="{Binding MediaCacheLimitMiB, Mode=TwoWay}"/>
+                                        <Grid Grid.Row="13" Grid.Column="2" ColumnDefinitions="84,*">
                                             <NumericUpDown Classes="performance-number" Minimum="50" Maximum="50000" Increment="50" FormatString="0" ClipValueToMinMax="True" Value="{Binding MediaCacheItemLimit, Mode=TwoWay}"/>
                                             <TextBlock Grid.Column="1" Text="items" FontSize="10" VerticalAlignment="Center" Margin="4,0,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
                                         </Grid>
-                                        <Button Grid.Row="10" Grid.Column="3" Command="{Binding ClearMediaCacheCommand}" Content="Clear" Padding="4,2" VerticalAlignment="Center"/>
+                                        <Button Grid.Row="13" Grid.Column="3" Command="{Binding ClearMediaCacheCommand}" Content="Clear" Padding="4,2" VerticalAlignment="Center"/>
 
-                                        <TextBlock Grid.Row="11" Grid.ColumnSpan="4" Text="{Binding MediaCacheUsage}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Grid.Row="14" Grid.ColumnSpan="4" Text="{Binding MediaCacheUsage}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
                                     </Grid>
                                 </Border>
 
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding TotalCacheEstimate}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="{Binding TotalCacheEstimate}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
                                     <Button Grid.Column="1" Command="{Binding ApplyCachesCommand}" Content="Apply Caches" Background="{DynamicResource AccentBrush}" Foreground="White" FontWeight="Bold"/>
                                 </Grid>
 

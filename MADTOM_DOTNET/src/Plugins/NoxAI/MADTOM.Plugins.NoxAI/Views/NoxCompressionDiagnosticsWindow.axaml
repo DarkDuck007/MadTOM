@@ -32,7 +32,7 @@
                                    FontWeight="Bold"
                                    FontSize="13"
                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Real-time frame compression, in-memory buffers &amp; transport"
+                        <TextBlock Text="Real-time Zstd block caches (Logs, Raw API &amp; Chat Explorer), quotas &amp; transport"
                                    FontSize="10"
                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </StackPanel>

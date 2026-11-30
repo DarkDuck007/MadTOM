@@ -4,6 +4,7 @@ using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
 using MADTOM.Console;
+using MADTOM.PluginContracts;
 
 namespace MADTOM.Studio.Android;
 
@@ -18,6 +19,7 @@ public class MainApplication : AvaloniaAndroidApplication<App>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         return base.CustomizeAppBuilder(builder)
-            .WithInterFont();
+            .WithInterFont()
+            .WithUnicodeFontFallbacks();
     }
 }

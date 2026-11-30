@@ -60,7 +60,8 @@
                                                                  FontSize="10.5"
                                                                  Foreground="#E2E8F0"
                                                                  TextWrapping="Wrap"
-                                                                 LineHeight="16"/>
+                                                                 LineSpacing="2"
+                                                                 Padding="0,1,0,3"/>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -109,7 +110,37 @@
                                                                  FontSize="11.5"
                                                                  Foreground="{Binding TextForegroundHex}"
                                                                  TextWrapping="Wrap"
-                                                                 LineHeight="17"/>
+                                                                 LineSpacing="2"
+                                                                 Padding="0,1,0,3"/>
+                                            <ItemsControl ItemsSource="{Binding Reactions}"
+                                                          IsVisible="{Binding HasReactions}"
+                                                          Margin="0,2,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ParsedReactionChipModel">
+                                                        <Border Background="{Binding PillBackgroundHex}"
+                                                                BorderBrush="{Binding PillBorderHex}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="10"
+                                                                Padding="6,1"
+                                                                Margin="0,2,4,0">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                <TextBlock Text="{Binding Emoji}" FontSize="11" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding Reactors}"
+                                                                           IsVisible="{Binding HasReactors}"
+                                                                           FontSize="9.5"
+                                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                                           Foreground="{Binding ReactorsForegroundHex}"
+                                                                           VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -124,7 +155,8 @@
                                              FontSize="11.5"
                                              Foreground="{DynamicResource TextPrimaryBrush}"
                                              TextWrapping="Wrap"
-                                             LineHeight="17"/>
+                                             LineSpacing="2"
+                                             Padding="0,1,0,3"/>
 
                         <!-- Thinking / Reasoning Process (for bot turns) -->
                         <Border Background="#1C1917"
@@ -148,7 +180,8 @@
                                                      FontSize="10.5"
                                                      Foreground="#FCD34D"
                                                      TextWrapping="Wrap"
-                                                     LineHeight="16"/>
+                                                     LineSpacing="2"
+                                                     Padding="0,1,0,3"/>
                             </StackPanel>
                         </Border>
 

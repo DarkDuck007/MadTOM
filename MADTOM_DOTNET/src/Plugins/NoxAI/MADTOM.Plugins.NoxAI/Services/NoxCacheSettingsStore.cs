@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace MADTOM.Plugins.NoxAI.Services;
@@ -34,6 +33,8 @@ public sealed class NoxCacheSettingsStore
         if (settings.StoredQueryRetentionSeconds is < 1 or > 86400) settings.StoredQueryRetentionSeconds = 30;
         if (settings.LogAndApiCacheLimitMiB is < 16 or > 4096) settings.LogAndApiCacheLimitMiB = 128;
         if (settings.LogAndApiDecodedChunkLimit is < 4 or > 256) settings.LogAndApiDecodedChunkLimit = 32;
+        if (settings.ChatExplorerCacheLimitMiB is < 8 or > 4096) settings.ChatExplorerCacheLimitMiB = NoxChatExplorerCache.DefaultLimitMiB;
+        if (settings.ChatExplorerMaxChats is < 1 or > 256) settings.ChatExplorerMaxChats = NoxChatExplorerCache.DefaultMaxChats;
         if (settings.MediaCacheLimitMiB is < 16 or > 4096) settings.MediaCacheLimitMiB = 256;
         if (settings.MediaCacheItemLimit is < 50 or > 50000) settings.MediaCacheItemLimit = 500;
         return settings;
@@ -47,6 +48,8 @@ public sealed class NoxCacheSettingsStore
             settings.StoredQueryRetentionSeconds is < 1 or > 86400 ||
             settings.LogAndApiCacheLimitMiB is < 16 or > 4096 ||
             settings.LogAndApiDecodedChunkLimit is < 4 or > 256 ||
+            settings.ChatExplorerCacheLimitMiB is < 8 or > 4096 ||
+            settings.ChatExplorerMaxChats is < 1 or > 256 ||
             settings.MediaCacheLimitMiB is < 16 or > 4096 ||
             settings.MediaCacheItemLimit is < 50 or > 50000)
         {
@@ -67,6 +70,8 @@ public sealed class NoxCacheSettingsStore
         public int StoredQueryRetentionSeconds { get; set; } = 30;
         public int LogAndApiCacheLimitMiB { get; set; } = 128;
         public int LogAndApiDecodedChunkLimit { get; set; } = 32;
+        public int ChatExplorerCacheLimitMiB { get; set; } = NoxChatExplorerCache.DefaultLimitMiB;
+        public int ChatExplorerMaxChats { get; set; } = NoxChatExplorerCache.DefaultMaxChats;
         public int MediaCacheLimitMiB { get; set; } = 256;
         public int MediaCacheItemLimit { get; set; } = 500;
     }

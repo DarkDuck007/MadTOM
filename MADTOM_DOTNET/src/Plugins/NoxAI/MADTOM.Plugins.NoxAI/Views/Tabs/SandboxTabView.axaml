@@ -1017,7 +1017,7 @@
                                                     Margin="0,1">
                                                 <Grid ColumnDefinitions="135,90,80,55,60,70,*,45,130,65,45,50,90" ColumnSpacing="6" VerticalAlignment="Center">
                                                     <TextBlock Grid.Column="0" Text="{Binding CreatedAt}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding ChatId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" VerticalAlignment="Center"/>
+                                                    <SelectableTextBlock Grid.Column="1" Text="{Binding ChatId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="2" Text="{Binding RequesterUserId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="3" Text="{Binding Vm}" FontSize="10" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="4" Text="{Binding Kind}" FontSize="10" VerticalAlignment="Center"/>

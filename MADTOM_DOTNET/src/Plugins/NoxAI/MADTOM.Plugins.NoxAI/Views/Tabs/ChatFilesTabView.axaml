@@ -314,9 +314,9 @@
                 <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="10">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                         <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding PreviewItem.DisplayName, FallbackValue=''}" FontSize="14" FontWeight="Bold"
-                                       FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock FontSize="10" Foreground="{DynamicResource TextMutedBrush}">
+                            <SelectableTextBlock Text="{Binding PreviewItem.DisplayName, FallbackValue=''}" FontSize="14" FontWeight="Bold"
+                                                 FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <SelectableTextBlock FontSize="10" Foreground="{DynamicResource TextMutedBrush}">
                                 <Run Text="{Binding PreviewItem.Handle, FallbackValue=''}"/>
                                 <Run Text=" · "/>
                                 <Run Text="{Binding PreviewItem.ChatName, FallbackValue=''}"/>
@@ -326,7 +326,7 @@
                                 <Run Text="{Binding PreviewItem.CreatedText, FallbackValue=''}"/>
                                 <Run Text=" · last used "/>
                                 <Run Text="{Binding PreviewItem.LastUsedText, FallbackValue=''}"/>
-                            </TextBlock>
+                            </SelectableTextBlock>
                         </StackPanel>
                         <Button Grid.Column="1" Command="{Binding SavePreviewedCommand}" Content="💾 Save As..." Padding="10,4" VerticalAlignment="Top"/>
                         <Button Grid.Column="2" Command="{Binding OpenExternallyCommand}" Content="↗ Open Externally" Padding="10,4" VerticalAlignment="Top"/>

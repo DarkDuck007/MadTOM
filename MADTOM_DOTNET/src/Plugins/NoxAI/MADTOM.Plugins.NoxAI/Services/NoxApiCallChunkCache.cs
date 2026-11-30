@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Google.Protobuf;
 using MADTOM.Plugins.NoxAI.Proto.V1;
 using MadTOM.Services;
@@ -12,49 +14,81 @@ public readonly record struct NodeCallKey(string Node, string CallId);
 
 /// <summary>
 /// High-efficiency client-side in-memory cache for NoxChat Raw LLM API Calls.
-/// Consolidates incoming individual/small API calls into large chunks (target 32 calls)
-/// to maximize Zstd dictionary and back-reference compression efficiency.
-/// Employs on-the-fly partial decoding: individual records are decompressed on demand
-/// and retained in a small decoded LRU cache while raw payloads remain compressed in memory.
+/// Modeled after MADTOM Telemetry's <see cref="LogChunkCache"/>:
+/// - Consolidates API calls into large merged Zstd blocks (16 MiB window + LDM) to maximize
+///   cross-call prompt and conversation history deduplication.
+/// - Relocates upgraded full-payload records out of summary-only chunks into dense full-payload blocks.
+/// - Separates and content-hash deduplicates binary image attachments (and inline base64 data URIs)
+///   so incompressible JPEG/PNG bytes never pollute Zstd plaintext frames.
+/// - Never eagerly retains decoded chunks on write; decompresses on demand into a small bounded LRU.
 /// </summary>
 public sealed class NoxApiCallChunkCache
 {
     public const int TargetChunkRecords = 32;
+    public const int MaxChunkRawBytes = 12 * 1024 * 1024; // 12 MiB raw cap per Zstd block (within 16 MiB window)
+    private const string InlineBlobMarker = ";madtom-zstd-blob,";
+
+    private static readonly Regex InlineBase64ImageRegex = new(
+        @"data:(?<mime>image/[A-Za-z0-9.+-]+);base64,(?<b64>[A-Za-z0-9+/=]{256,})",
+        RegexOptions.Compiled);
+
+    private static readonly Regex InlineBlobRestoreRegex = new(
+        @"data:(?<mime>image/[A-Za-z0-9.+-]+);madtom-zstd-blob,(?<hash>[0-9A-F]{64})",
+        RegexOptions.Compiled);
 
     private readonly object _lock = new();
+    private readonly int _targetChunkRecords;
 
-    // Compressed chunks cache (LRU)
+    // Compressed chunks cache (LRU: head = newest/most recently used, tail = oldest)
     private readonly Dictionary<ApiChunkKey, LinkedListNode<CompressedEntry>> _compressedMap = new();
     private readonly LinkedList<CompressedEntry> _compressedLru = new();
 
-    // Decoded chunks cache (LRU) for on-the-fly viewing
+    // Decoded chunks cache (LRU) for on-the-fly viewing only (never populated on write)
     private readonly Dictionary<ApiChunkKey, LinkedListNode<DecodedEntry>> _decodedMap = new();
     private readonly LinkedList<DecodedEntry> _decodedLru = new();
 
     // CallId -> ChunkId mapping for instantaneous O(1) partial record lookup
     private readonly Dictionary<NodeCallKey, ulong> _callIdToChunkMap = new();
 
-    // Tracks which cached CallIds already carry full request/response payloads (not just summary metadata)
+    // Tracks which cached CallIds carry full request/response payloads (not just summary metadata)
     private readonly HashSet<NodeCallKey> _fullPayloadCalls = new();
 
     // ChunkKey -> list of CallKeys stored in that chunk so eviction cleans up _callIdToChunkMap
     private readonly Dictionary<ApiChunkKey, List<NodeCallKey>> _chunkCallKeys = new();
 
-    // Tracks the currently open (partial, < TargetChunkRecords) compressed chunk per node for coalescing
-    private readonly Dictionary<string, ulong> _openChunkIdPerNode = new(StringComparer.OrdinalIgnoreCase);
+    // Deduped binary image store (SHA-256 hex -> (Bytes, RefCount across chunks))
+    private readonly Dictionary<string, BinaryBlobEntry> _binaryBlobs = new(StringComparer.Ordinal);
+    private readonly Dictionary<ApiChunkKey, HashSet<string>> _chunkBlobHashes = new();
 
-    // Unsealed staging buffer per node before reaching TargetChunkRecords (32)
+    // Tracks open (partial) compressed chunks per node: separate open summary chunk vs open full-payload chunk
+    private readonly Dictionary<string, ulong> _openChunkIdPerNode = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ulong> _openFullChunkIdPerNode = new(StringComparer.OrdinalIgnoreCase);
+
+    // Unsealed staging buffer per node before reaching _targetChunkRecords
     private readonly Dictionary<string, List<NoxRawApiCallRecord>> _pendingRecordsPerNode = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ulong> _nextChunkIdPerNode = new(StringComparer.OrdinalIgnoreCase);
 
     private long _totalCompressedBytes;
     private long _totalRawBytes;
+    private long _totalAttachmentBytes;
+    private long _totalDecodedBytes;
     private long _totalRecordCount;
     private long _maxCacheBytes;
     private int _maxDecodedChunks;
 
+    private sealed class BinaryBlobEntry
+    {
+        public required byte[] Bytes { get; init; }
+        public int RefCount { get; set; }
+    }
+
     public long TotalCompressedBytes { get { lock (_lock) return _totalCompressedBytes; } }
     public long TotalRawBytes { get { lock (_lock) return _totalRawBytes; } }
+    public long TotalAttachmentBytes { get { lock (_lock) return _totalAttachmentBytes; } }
+    public long TotalImageBytes => TotalAttachmentBytes;
+    public long MaxCacheBytes { get { lock (_lock) return _maxCacheBytes; } }
+    public int MaxDecodedChunks { get { lock (_lock) return _maxDecodedChunks; } }
+
     public long StorageBytes
     {
         get
@@ -64,21 +98,41 @@ public sealed class NoxApiCallChunkCache
                 long pendingBytes = 0;
                 foreach (var list in _pendingRecordsPerNode.Values)
                 {
-                    pendingBytes += list.Count * 256L;
+                    foreach (var rec in list) pendingBytes += EstimateRecordMemoryBytes(rec);
                 }
-                return _totalCompressedBytes + (_compressedMap.Count * 64L) + (_decodedMap.Count * 256L) + (_callIdToChunkMap.Count * 48L) + pendingBytes;
+                return _totalCompressedBytes
+                     + _totalAttachmentBytes
+                     + _totalDecodedBytes
+                     + (_compressedMap.Count * 96L)
+                     + (_callIdToChunkMap.Count * 48L)
+                     + pendingBytes;
             }
         }
     }
-    public double Ratio { get { lock (_lock) return _totalCompressedBytes > 0 ? (double)_totalRawBytes / _totalCompressedBytes : 1.0; } }
+
+    public double Ratio
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _totalCompressedBytes > 0 ? (double)_totalRawBytes / _totalCompressedBytes : 1.0;
+            }
+        }
+    }
+
     public long TotalRecordCount { get { lock (_lock) return _totalRecordCount; } }
     public int CompressedChunkCount { get { lock (_lock) return _compressedMap.Count; } }
     public int DecodedChunkCount { get { lock (_lock) return _decodedMap.Count; } }
 
-    public NoxApiCallChunkCache(long maxCacheBytes = 64L * 1024 * 1024, int maxDecodedChunks = 16)
+    public NoxApiCallChunkCache(
+        long maxCacheBytes = 64L * 1024 * 1024,
+        int maxDecodedChunks = 16,
+        int targetChunkRecords = TargetChunkRecords)
     {
         _maxCacheBytes = Math.Max(8 * 1024 * 1024, maxCacheBytes);
         _maxDecodedChunks = Math.Max(1, maxDecodedChunks);
+        _targetChunkRecords = Math.Clamp(targetChunkRecords, 8, 512);
     }
 
     public void Configure(long maxCacheBytes, int maxDecodedChunks)
@@ -92,11 +146,17 @@ public sealed class NoxApiCallChunkCache
         }
     }
 
-    /// <summary>
-    /// Ingests a NoxApiCallChunk from the server/WAL. Decodes any records and consolidates them
-    /// into large, highly-compressed client chunks (32 records per chunk).
-    /// Returns the decoded records.
-    /// </summary>
+    private static long EstimateRecordMemoryBytes(NoxRawApiCallRecord r)
+    {
+        long bytes = 192L + ((r.RawRequestJson?.Length ?? 0) * 2L) + ((r.RawResponseJson?.Length ?? 0) * 2L);
+        if (r.ImageDataUrls != null)
+        {
+            foreach (var img in r.ImageDataUrls)
+                bytes += 64L + (img.ImageBytes?.Length ?? 0);
+        }
+        return bytes;
+    }
+
     public IReadOnlyList<NoxRawApiCallRecord> PutChunk(string node, NoxApiCallChunk chunk)
     {
         if (chunk == null || string.IsNullOrEmpty(node)) return Array.Empty<NoxRawApiCallRecord>();
@@ -137,85 +197,162 @@ public sealed class NoxApiCallChunkCache
         }
     }
 
-    /// <summary>
-    /// Ingests a single full-detail API call record (e.g. retrieved on-demand from server)
-    /// into Zstd-compressed memory cache, upgrading any summary-only record in place.
-    /// </summary>
     public void PutFullRecord(string node, NoxRawApiCallRecord fullRec)
     {
         if (string.IsNullOrEmpty(node) || fullRec == null || string.IsNullOrEmpty(fullRec.CallId)) return;
+        PutFullRecords(node, new[] { fullRec });
+    }
+
+    public void PutFullRecords(string node, IEnumerable<NoxRawApiCallRecord> fullRecords)
+    {
+        if (string.IsNullOrEmpty(node) || fullRecords == null) return;
         lock (_lock)
         {
-            var callKey = new NodeCallKey(node, fullRec.CallId);
+            var toCoalesceFull = new List<NoxRawApiCallRecord>();
 
-            // 1. Check if the record is sitting in the pending unsealed buffer
-            if (_pendingRecordsPerNode.TryGetValue(node, out var pending))
+            foreach (var fullRec in fullRecords)
             {
-                for (int i = 0; i < pending.Count; i++)
+                if (fullRec == null || string.IsNullOrEmpty(fullRec.CallId)) continue;
+                var callKey = new NodeCallKey(node, fullRec.CallId);
+
+                if (_pendingRecordsPerNode.TryGetValue(node, out var pending))
                 {
-                    if (pending[i].CallId == fullRec.CallId)
+                    int idx = -1;
+                    for (int i = 0; i < pending.Count; i++)
                     {
-                        pending[i] = fullRec;
+                        if (pending[i].CallId == fullRec.CallId) { idx = i; break; }
+                    }
+                    if (idx >= 0)
+                    {
+                        pending.RemoveAt(idx);
                         if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
-                        SealChunkLocked(node, pending);
-                        pending.Clear();
-                        return;
+                        toCoalesceFull.Add(fullRec);
+                        continue;
                     }
                 }
-            }
 
-            // 2. If already in a compressed chunk, upgrade that chunk in place with Zstd compression
-            if (_callIdToChunkMap.TryGetValue(callKey, out ulong existingChunkId))
-            {
-                if (UpgradeRecordInChunkLocked(node, existingChunkId, fullRec))
+                if (_callIdToChunkMap.TryGetValue(callKey, out ulong existingChunkId))
                 {
-                    if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
-                    return;
+                    var existingKey = new ApiChunkKey(node, existingChunkId);
+                    if (_compressedMap.Count > 1 && IsSummaryOnlyChunkLocked(existingKey))
+                    {
+                        if (RemoveRecordFromChunkLocked(node, existingChunkId, fullRec.CallId))
+                        {
+                            if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
+                            toCoalesceFull.Add(fullRec);
+                            continue;
+                        }
+                    }
+
+                    if (UpgradeRecordInChunkLocked(node, existingChunkId, fullRec))
+                    {
+                        if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
+                        continue;
+                    }
                 }
+
+                if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
+                toCoalesceFull.Add(fullRec);
             }
 
-            // 3. Otherwise add to pending and immediately coalesce/seal into a Zstd-compressed chunk
-            if (!pending_TryGet(node, out pending))
+            if (toCoalesceFull.Count > 0)
             {
-                pending = new List<NoxRawApiCallRecord>(TargetChunkRecords);
-                _pendingRecordsPerNode[node] = pending;
+                SealIntoFullBlocksLocked(node, toCoalesceFull);
             }
-            pending.Add(fullRec);
-            if (HasFullPayload(fullRec)) _fullPayloadCalls.Add(callKey);
-            SealChunkLocked(node, pending);
-            pending.Clear();
         }
     }
 
-    private bool pending_TryGet(string node, out List<NoxRawApiCallRecord> pending) =>
-        _pendingRecordsPerNode.TryGetValue(node, out pending!);
-
-    private bool UpgradeRecordInChunkLocked(string node, ulong chunkId, NoxRawApiCallRecord fullRec)
+    private bool IsSummaryOnlyChunkLocked(ApiChunkKey key)
     {
-        var key = new ApiChunkKey(node, chunkId);
-        List<NoxRawApiCallRecord>? records = null;
+        if (!_chunkCallKeys.TryGetValue(key, out var keys) || keys.Count == 0) return false;
+        foreach (var ck in keys)
+        {
+            if (_fullPayloadCalls.Contains(ck)) return false;
+        }
+        return true;
+    }
 
+    private List<NoxRawApiCallRecord>? ReadChunkRecordsLocked(ApiChunkKey key)
+    {
         if (_decodedMap.TryGetValue(key, out var decNode))
         {
-            records = new List<NoxRawApiCallRecord>(decNode.Value.Records);
+            return new List<NoxRawApiCallRecord>(decNode.Value.Records);
         }
-        else if (_compressedMap.TryGetValue(key, out var compNode) &&
-                 compNode.Value.Chunk.ZstdRecords != null &&
-                 !compNode.Value.Chunk.ZstdRecords.IsEmpty)
+        if (_compressedMap.TryGetValue(key, out var compNode) &&
+            compNode.Value.Chunk.ZstdRecords != null &&
+            !compNode.Value.Chunk.ZstdRecords.IsEmpty)
         {
             try
             {
                 var raw = ZstdCodec.Decode(compNode.Value.Chunk.ZstdRecords.Span, (int)compNode.Value.Chunk.RawSize);
                 var parsed = new NoxApiCallRecordList();
                 parsed.MergeFrom(raw);
-                records = new List<NoxRawApiCallRecord>(parsed.Records);
+                var list = new List<NoxRawApiCallRecord>(parsed.Records.Count);
+                foreach (var r in parsed.Records)
+                {
+                    list.Add(RestoreBinaryAttachmentsLocked(r, compNode.Value.ImageRefs));
+                }
+                return list;
             }
             catch
             {
-                return false;
+                return null;
             }
         }
+        return null;
+    }
 
+    private bool RemoveRecordFromChunkLocked(string node, ulong chunkId, string callId)
+    {
+        var key = new ApiChunkKey(node, chunkId);
+        var records = ReadChunkRecordsLocked(key);
+        if (records == null) return false;
+
+        int removed = records.RemoveAll(r => r.CallId == callId);
+        if (removed == 0) return false;
+
+        var callKey = new NodeCallKey(node, callId);
+        _callIdToChunkMap.Remove(callKey);
+        _fullPayloadCalls.Remove(callKey);
+
+        if (records.Count == 0)
+        {
+            RemoveChunkCompletelyLocked(key);
+            return true;
+        }
+
+        StoreCompressedChunkLocked(node, chunkId, records);
+        return true;
+    }
+
+    private void RemoveChunkCompletelyLocked(ApiChunkKey key)
+    {
+        if (_compressedMap.TryGetValue(key, out var oldNode))
+        {
+            _totalCompressedBytes -= oldNode.Value.ByteSize;
+            _totalRawBytes -= oldNode.Value.Chunk.RawSize;
+            _totalRecordCount -= oldNode.Value.Chunk.RecordCount;
+            _compressedLru.Remove(oldNode);
+            _compressedMap.Remove(key);
+        }
+        ReleaseChunkBlobsLocked(key);
+        _chunkCallKeys.Remove(key);
+        if (_openChunkIdPerNode.TryGetValue(key.Node, out ulong openId) && openId == key.ChunkId)
+            _openChunkIdPerNode.Remove(key.Node);
+        if (_openFullChunkIdPerNode.TryGetValue(key.Node, out ulong openFullId) && openFullId == key.ChunkId)
+            _openFullChunkIdPerNode.Remove(key.Node);
+        if (_decodedMap.TryGetValue(key, out var decNode))
+        {
+            _totalDecodedBytes -= decNode.Value.EstimatedBytes;
+            _decodedLru.Remove(decNode);
+            _decodedMap.Remove(key);
+        }
+    }
+
+    private bool UpgradeRecordInChunkLocked(string node, ulong chunkId, NoxRawApiCallRecord fullRec)
+    {
+        var key = new ApiChunkKey(node, chunkId);
+        var records = ReadChunkRecordsLocked(key);
         if (records == null) return false;
 
         bool replaced = false;
@@ -234,9 +371,6 @@ public sealed class NoxApiCallChunkCache
         return true;
     }
 
-    /// <summary>
-    /// Ingests multiple API call records for a node, consolidating into large 32-record chunks.
-    /// </summary>
     public void PutRecords(string node, IEnumerable<NoxRawApiCallRecord> records)
     {
         if (string.IsNullOrEmpty(node) || records == null) return;
@@ -245,9 +379,11 @@ public sealed class NoxApiCallChunkCache
         {
             if (!_pendingRecordsPerNode.TryGetValue(node, out var pending))
             {
-                pending = new List<NoxRawApiCallRecord>(TargetChunkRecords);
+                pending = new List<NoxRawApiCallRecord>(_targetChunkRecords);
                 _pendingRecordsPerNode[node] = pending;
             }
+
+            var relocatedFull = new List<NoxRawApiCallRecord>();
 
             foreach (var rec in records)
             {
@@ -255,7 +391,6 @@ public sealed class NoxApiCallChunkCache
                 var callKey = new NodeCallKey(node, rec.CallId);
                 bool incomingHasFull = HasFullPayload(rec);
 
-                // Check if already in pending buffer
                 int pendingIdx = -1;
                 for (int i = 0; i < pending.Count; i++)
                 {
@@ -275,12 +410,18 @@ public sealed class NoxApiCallChunkCache
                     continue;
                 }
 
-                // If already indexed in a compressed chunk, upgrade in place if incoming has full payload and cached was summary-only
                 if (_callIdToChunkMap.TryGetValue(callKey, out ulong existingChunkId))
                 {
                     if (incomingHasFull && !_fullPayloadCalls.Contains(callKey))
                     {
-                        if (UpgradeRecordInChunkLocked(node, existingChunkId, rec))
+                        var existingKey = new ApiChunkKey(node, existingChunkId);
+                        if (_compressedMap.Count > 1 && IsSummaryOnlyChunkLocked(existingKey) &&
+                            RemoveRecordFromChunkLocked(node, existingChunkId, rec.CallId))
+                        {
+                            _fullPayloadCalls.Add(callKey);
+                            relocatedFull.Add(rec);
+                        }
+                        else if (UpgradeRecordInChunkLocked(node, existingChunkId, rec))
                         {
                             _fullPayloadCalls.Add(callKey);
                         }
@@ -294,18 +435,20 @@ public sealed class NoxApiCallChunkCache
                 }
                 pending.Add(rec);
 
-                if (pending.Count >= TargetChunkRecords)
+                if (pending.Count >= _targetChunkRecords || SumPlaintextBytes(pending) >= MaxChunkRawBytes)
                 {
-                    SealChunkLocked(node, pending);
+                    SealChunkLocked(node, pending, useFullOpenSlot: pending.All(HasFullPayload));
                     pending.Clear();
                 }
+            }
+
+            if (relocatedFull.Count > 0)
+            {
+                SealIntoFullBlocksLocked(node, relocatedFull);
             }
         }
     }
 
-    /// <summary>
-    /// Flushes any unsealed pending records for a node (or all nodes) into a sealed chunk.
-    /// </summary>
     public void FlushPending(string? node = null)
     {
         lock (_lock)
@@ -314,7 +457,7 @@ public sealed class NoxApiCallChunkCache
             {
                 if (_pendingRecordsPerNode.TryGetValue(node, out var pending) && pending.Count > 0)
                 {
-                    SealChunkLocked(node, pending);
+                    SealChunkLocked(node, pending, useFullOpenSlot: pending.All(HasFullPayload));
                     pending.Clear();
                 }
                 return;
@@ -324,83 +467,225 @@ public sealed class NoxApiCallChunkCache
             {
                 if (kvp.Value.Count > 0)
                 {
-                    SealChunkLocked(kvp.Key, kvp.Value);
+                    SealChunkLocked(kvp.Key, kvp.Value, useFullOpenSlot: kvp.Value.All(HasFullPayload));
                     kvp.Value.Clear();
                 }
             }
         }
     }
 
-    private void SealChunkLocked(string node, List<NoxRawApiCallRecord> records)
+    private void SealIntoFullBlocksLocked(string node, List<NoxRawApiCallRecord> fullRecords)
+    {
+        if (fullRecords.Count == 0) return;
+        SealChunkLocked(node, fullRecords, useFullOpenSlot: true);
+    }
+
+    private static long SumPlaintextBytes(IReadOnlyList<NoxRawApiCallRecord> records)
+    {
+        long sum = 0;
+        for (int i = 0; i < records.Count; i++)
+        {
+            sum += 96L + (records[i].RawRequestJson?.Length ?? 0) + (records[i].RawResponseJson?.Length ?? 0);
+        }
+        return sum;
+    }
+
+    private void SealChunkLocked(string node, List<NoxRawApiCallRecord> records, bool useFullOpenSlot = false)
     {
         if (records.Count == 0) return;
+        int offset = 0;
+        var openSlotDict = useFullOpenSlot ? _openFullChunkIdPerNode : _openChunkIdPerNode;
 
-        // If there is an open partial chunk (< TargetChunkRecords) for this node, coalesce into it first
-        if (_openChunkIdPerNode.TryGetValue(node, out ulong openChunkId))
+        if (openSlotDict.TryGetValue(node, out ulong openChunkId))
         {
             var openKey = new ApiChunkKey(node, openChunkId);
-            List<NoxRawApiCallRecord>? openRecords = null;
-            if (_decodedMap.TryGetValue(openKey, out var decOpen))
+            var openRecords = ReadChunkRecordsLocked(openKey);
+            if (openRecords != null && openRecords.Count < _targetChunkRecords)
             {
-                openRecords = new List<NoxRawApiCallRecord>(decOpen.Value.Records);
-            }
-            else if (_compressedMap.TryGetValue(openKey, out var compOpen) &&
-                     compOpen.Value.Chunk.ZstdRecords != null &&
-                     !compOpen.Value.Chunk.ZstdRecords.IsEmpty)
-            {
-                try
+                long currentBytes = SumPlaintextBytes(openRecords);
+                while (offset < records.Count && openRecords.Count < _targetChunkRecords)
                 {
-                    var rawOpen = ZstdCodec.Decode(compOpen.Value.Chunk.ZstdRecords.Span, (int)compOpen.Value.Chunk.RawSize);
-                    var listOpen = new NoxApiCallRecordList();
-                    listOpen.MergeFrom(rawOpen);
-                    openRecords = new List<NoxRawApiCallRecord>(listOpen.Records);
+                    long recBytes = 96L + (records[offset].RawRequestJson?.Length ?? 0) + (records[offset].RawResponseJson?.Length ?? 0);
+                    if (openRecords.Count > 0 && currentBytes + recBytes > MaxChunkRawBytes)
+                        break;
+                    openRecords.Add(records[offset]);
+                    currentBytes += recBytes;
+                    offset++;
                 }
-                catch { }
-            }
 
-            if (openRecords != null && openRecords.Count < TargetChunkRecords)
-            {
-                int space = TargetChunkRecords - openRecords.Count;
-                int take = Math.Min(space, records.Count);
-                for (int i = 0; i < take; i++)
-                {
-                    openRecords.Add(records[i]);
-                }
                 StoreCompressedChunkLocked(node, openChunkId, openRecords);
-                if (openRecords.Count >= TargetChunkRecords)
+                if (openRecords.Count >= _targetChunkRecords || currentBytes >= MaxChunkRawBytes)
                 {
-                    _openChunkIdPerNode.Remove(node);
+                    openSlotDict.Remove(node);
                 }
-                if (take == records.Count)
-                {
-                    return;
-                }
-                records = records.GetRange(take, records.Count - take);
             }
             else
             {
-                _openChunkIdPerNode.Remove(node);
+                openSlotDict.Remove(node);
             }
         }
 
-        if (!_nextChunkIdPerNode.TryGetValue(node, out ulong chunkId))
+        while (offset < records.Count)
         {
-            chunkId = 0;
-        }
-        _nextChunkIdPerNode[node] = chunkId + 1;
+            var batch = new List<NoxRawApiCallRecord>(Math.Min(_targetChunkRecords, records.Count - offset));
+            long batchBytes = 0;
+            while (offset < records.Count && batch.Count < _targetChunkRecords)
+            {
+                long recBytes = 96L + (records[offset].RawRequestJson?.Length ?? 0) + (records[offset].RawResponseJson?.Length ?? 0);
+                if (batch.Count > 0 && batchBytes + recBytes > MaxChunkRawBytes)
+                    break;
+                batch.Add(records[offset]);
+                batchBytes += recBytes;
+                offset++;
+            }
 
-        StoreCompressedChunkLocked(node, chunkId, records);
-        if (records.Count < TargetChunkRecords)
-        {
-            _openChunkIdPerNode[node] = chunkId;
+            if (!_nextChunkIdPerNode.TryGetValue(node, out ulong chunkId))
+            {
+                chunkId = 0;
+            }
+            _nextChunkIdPerNode[node] = chunkId + 1;
+
+            StoreCompressedChunkLocked(node, chunkId, batch);
+            if (batch.Count < _targetChunkRecords && batchBytes < MaxChunkRawBytes)
+            {
+                openSlotDict[node] = chunkId;
+            }
         }
+    }
+
+    private string RegisterBlobLocked(byte[] bytes, HashSet<string> chunkHashes)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        if (chunkHashes.Add(hash))
+        {
+            if (_binaryBlobs.TryGetValue(hash, out var entry))
+            {
+                entry.RefCount++;
+            }
+            else
+            {
+                _binaryBlobs[hash] = new BinaryBlobEntry { Bytes = bytes, RefCount = 1 };
+                _totalAttachmentBytes += bytes.Length;
+            }
+        }
+        return hash;
+    }
+
+    private void ReleaseChunkBlobsLocked(ApiChunkKey key)
+    {
+        if (!_chunkBlobHashes.Remove(key, out var hashes)) return;
+        foreach (var hash in hashes)
+        {
+            if (_binaryBlobs.TryGetValue(hash, out var entry))
+            {
+                entry.RefCount--;
+                if (entry.RefCount <= 0)
+                {
+                    _totalAttachmentBytes -= entry.Bytes.Length;
+                    _binaryBlobs.Remove(hash);
+                }
+            }
+        }
+    }
+
+    private NoxRawApiCallRecord StripBinaryAttachmentsForZstdLocked(
+        NoxRawApiCallRecord rec,
+        HashSet<string> chunkHashes,
+        Dictionary<(string CallId, int Index), string> imageRefs)
+    {
+        bool hasImgBytes = rec.ImageDataUrls != null && rec.ImageDataUrls.Any(i => i.ImageBytes != null && !i.ImageBytes.IsEmpty);
+        bool hasInlineB64 = !string.IsNullOrEmpty(rec.RawRequestJson) &&
+                            rec.RawRequestJson.Contains("data:image/", StringComparison.OrdinalIgnoreCase) &&
+                            rec.RawRequestJson.Contains(";base64,", StringComparison.OrdinalIgnoreCase);
+
+        if (!hasImgBytes && !hasInlineB64)
+            return rec;
+
+        var stripped = rec.Clone();
+
+        if (hasImgBytes)
+        {
+            for (int i = 0; i < stripped.ImageDataUrls.Count; i++)
+            {
+                var img = stripped.ImageDataUrls[i];
+                if (img.ImageBytes != null && !img.ImageBytes.IsEmpty)
+                {
+                    byte[] bytes = img.ImageBytes.ToByteArray();
+                    string hash = RegisterBlobLocked(bytes, chunkHashes);
+                    imageRefs[(stripped.CallId, i)] = hash;
+                    img.ImageBytes = ByteString.Empty;
+                }
+            }
+        }
+
+        if (hasInlineB64)
+        {
+            stripped.RawRequestJson = InlineBase64ImageRegex.Replace(stripped.RawRequestJson, match =>
+            {
+                string b64 = match.Groups["b64"].Value;
+                try
+                {
+                    byte[] decoded = Convert.FromBase64String(b64);
+                    if (decoded.Length > 0 && string.Equals(Convert.ToBase64String(decoded), b64, StringComparison.Ordinal))
+                    {
+                        string hash = RegisterBlobLocked(decoded, chunkHashes);
+                        string mime = match.Groups["mime"].Value;
+                        return $"data:{mime}{InlineBlobMarker}{hash}";
+                    }
+                }
+                catch { }
+                return match.Value;
+            });
+        }
+
+        return stripped;
+    }
+
+    private NoxRawApiCallRecord RestoreBinaryAttachmentsLocked(
+        NoxRawApiCallRecord rec,
+        IReadOnlyDictionary<(string CallId, int Index), string>? imageRefs)
+    {
+        bool needsImgRestore = imageRefs != null && imageRefs.Count > 0 && rec.ImageDataUrls.Count > 0;
+        bool needsInlineRestore = !string.IsNullOrEmpty(rec.RawRequestJson) &&
+                                  rec.RawRequestJson.Contains(InlineBlobMarker, StringComparison.Ordinal);
+
+        if (!needsImgRestore && !needsInlineRestore)
+            return rec;
+
+        var restored = rec.Clone();
+        if (needsImgRestore && imageRefs != null)
+        {
+            for (int i = 0; i < restored.ImageDataUrls.Count; i++)
+            {
+                if (imageRefs.TryGetValue((restored.CallId, i), out string? hash) &&
+                    _binaryBlobs.TryGetValue(hash, out var blob))
+                {
+                    restored.ImageDataUrls[i].ImageBytes = ByteString.CopyFrom(blob.Bytes);
+                }
+            }
+        }
+
+        if (needsInlineRestore)
+        {
+            restored.RawRequestJson = InlineBlobRestoreRegex.Replace(restored.RawRequestJson, match =>
+            {
+                string hash = match.Groups["hash"].Value;
+                if (_binaryBlobs.TryGetValue(hash, out var blob))
+                {
+                    string mime = match.Groups["mime"].Value;
+                    return $"data:{mime};base64,{Convert.ToBase64String(blob.Bytes)}";
+                }
+                return match.Value;
+            });
+        }
+
+        return restored;
     }
 
     private void StoreCompressedChunkLocked(string node, ulong chunkId, List<NoxRawApiCallRecord> records)
     {
         var key = new ApiChunkKey(node, chunkId);
 
-        // Subtract previous stats if replacing an existing chunk in place
         if (_compressedMap.TryGetValue(key, out var oldNode))
         {
             _totalCompressedBytes -= oldNode.Value.ByteSize;
@@ -409,35 +694,49 @@ public sealed class NoxApiCallChunkCache
             _compressedLru.Remove(oldNode);
             _compressedMap.Remove(key);
         }
+        ReleaseChunkBlobsLocked(key);
 
+        var ordered = records.Count > 1
+            ? records.OrderBy(r => r.TimestampUnixNano).ThenBy(r => r.CallId, StringComparer.Ordinal).ToList()
+            : records;
+
+        var chunkHashes = new HashSet<string>(StringComparer.Ordinal);
+        var imageRefs = new Dictionary<(string CallId, int Index), string>();
         var list = new NoxApiCallRecordList();
-        list.Records.AddRange(records);
+        foreach (var r in ordered)
+        {
+            list.Records.Add(StripBinaryAttachmentsForZstdLocked(r, chunkHashes, imageRefs));
+        }
+        if (chunkHashes.Count > 0)
+        {
+            _chunkBlobHashes[key] = chunkHashes;
+        }
 
         byte[] raw = list.ToByteArray();
-        byte[] compressed = ZstdCodec.Encode(raw);
+        byte[] compressed = ZstdCodec.EncodeBlock(raw);
 
         var chunk = new NoxApiCallChunk
         {
             NodeId = node,
             ChunkId = chunkId,
-            FirstSeq = chunkId * (ulong)TargetChunkRecords,
-            LastSeq = (chunkId * (ulong)TargetChunkRecords) + (ulong)records.Count - 1,
-            RecordCount = (uint)records.Count,
+            FirstSeq = chunkId * (ulong)_targetChunkRecords,
+            LastSeq = (chunkId * (ulong)_targetChunkRecords) + (ulong)ordered.Count - 1,
+            RecordCount = (uint)ordered.Count,
             RawSize = (uint)raw.Length,
             ZstdRecords = ByteString.CopyFrom(compressed),
-            Sealed = records.Count >= TargetChunkRecords
+            Sealed = ordered.Count >= _targetChunkRecords
         };
 
-        var entry = new CompressedEntry(key, chunk, compressed.Length);
+        var entry = new CompressedEntry(key, chunk, compressed.Length, imageRefs.Count > 0 ? imageRefs : null);
         var nodeRef = _compressedLru.AddFirst(entry);
         _compressedMap[key] = nodeRef;
 
         _totalCompressedBytes += compressed.Length;
         _totalRawBytes += raw.Length;
-        _totalRecordCount += records.Count;
+        _totalRecordCount += ordered.Count;
 
-        var callKeys = new List<NodeCallKey>(records.Count);
-        foreach (var r in records)
+        var callKeys = new List<NodeCallKey>(ordered.Count);
+        foreach (var r in ordered)
         {
             if (!string.IsNullOrEmpty(r.CallId))
             {
@@ -451,30 +750,24 @@ public sealed class NoxApiCallChunkCache
 
         if (_decodedMap.TryGetValue(key, out var existingDec))
         {
+            _totalDecodedBytes -= existingDec.Value.EstimatedBytes;
             _decodedLru.Remove(existingDec);
             _decodedMap.Remove(key);
         }
-        var decodedEntry = new DecodedEntry(key, new List<NoxRawApiCallRecord>(records));
-        var decNode = _decodedLru.AddFirst(decodedEntry);
-        _decodedMap[key] = decNode;
 
         EvictCompressedIfNeeded();
         EvictDecodedIfNeeded();
     }
 
-    /// <summary>
-    /// Partially decodes on the fly: retrieves a single API call record by CallId.
-    /// If the chunk containing this call is not yet decoded, it decompresses that specific chunk on the fly.
-    /// </summary>
     public NoxRawApiCallRecord? GetRecord(string node, string callId)
     {
         if (string.IsNullOrEmpty(node) || string.IsNullOrEmpty(callId)) return null;
 
+        ulong chunkId;
         lock (_lock)
         {
             var callKey = new NodeCallKey(node, callId);
 
-            // Check pending unsealed buffer first
             if (_pendingRecordsPerNode.TryGetValue(node, out var pending))
             {
                 for (int i = pending.Count - 1; i >= 0; i--)
@@ -483,12 +776,11 @@ public sealed class NoxApiCallChunkCache
                 }
             }
 
-            if (!_callIdToChunkMap.TryGetValue(callKey, out ulong chunkId))
+            if (!_callIdToChunkMap.TryGetValue(callKey, out chunkId))
             {
                 return null;
             }
 
-            // Check if chunk is already decoded in LRU
             var chunkKey = new ApiChunkKey(node, chunkId);
             if (_decodedMap.TryGetValue(chunkKey, out var decNode))
             {
@@ -501,8 +793,7 @@ public sealed class NoxApiCallChunkCache
             }
         }
 
-        // Decode on the fly outside the initial lock
-        var decoded = GetDecodedChunk(node, GetChunkIdForCall(node, callId));
+        var decoded = GetDecodedChunk(node, chunkId);
         if (decoded != null)
         {
             foreach (var r in decoded)
@@ -512,14 +803,6 @@ public sealed class NoxApiCallChunkCache
         }
 
         return null;
-    }
-
-    private ulong GetChunkIdForCall(string node, string callId)
-    {
-        lock (_lock)
-        {
-            return _callIdToChunkMap.TryGetValue(new NodeCallKey(node, callId), out var id) ? id : 0;
-        }
     }
 
     public IReadOnlyList<NoxRawApiCallRecord>? GetDecodedChunk(string node, ulong chunkId)
@@ -555,23 +838,39 @@ public sealed class NoxApiCallChunkCache
             var raw = ZstdCodec.Decode(chunkToDecode.ZstdRecords.Span, (int)chunkToDecode.RawSize);
             var list = new NoxApiCallRecordList();
             list.MergeFrom(raw);
-            var records = list.Records;
 
             lock (_lock)
             {
+                if (!_compressedMap.TryGetValue(key, out var currentCompNode) ||
+                    !ReferenceEquals(currentCompNode.Value.Chunk, chunkToDecode))
+                {
+                    return list.Records;
+                }
+
+                var restoredRecords = new List<NoxRawApiCallRecord>(list.Records.Count);
+                long estBytes = 0;
+                foreach (var r in list.Records)
+                {
+                    var full = RestoreBinaryAttachmentsLocked(r, currentCompNode.Value.ImageRefs);
+                    restoredRecords.Add(full);
+                    estBytes += EstimateRecordMemoryBytes(full);
+                }
+
                 if (_decodedMap.TryGetValue(key, out var existing))
                 {
+                    _totalDecodedBytes -= existing.Value.EstimatedBytes;
                     _decodedLru.Remove(existing);
                     _decodedMap.Remove(key);
                 }
 
-                var entry = new DecodedEntry(key, records);
+                var entry = new DecodedEntry(key, restoredRecords, estBytes);
                 var newNode = _decodedLru.AddFirst(entry);
                 _decodedMap[key] = newNode;
+                _totalDecodedBytes += estBytes;
                 EvictDecodedIfNeeded();
-            }
 
-            return records;
+                return restoredRecords;
+            }
         }
         catch
         {
@@ -592,32 +891,29 @@ public sealed class NoxApiCallChunkCache
                 _callIdToChunkMap.Clear();
                 _fullPayloadCalls.Clear();
                 _chunkCallKeys.Clear();
+                _binaryBlobs.Clear();
+                _chunkBlobHashes.Clear();
                 _openChunkIdPerNode.Clear();
+                _openFullChunkIdPerNode.Clear();
                 _pendingRecordsPerNode.Clear();
                 _nextChunkIdPerNode.Clear();
                 _totalCompressedBytes = 0;
                 _totalRawBytes = 0;
+                _totalAttachmentBytes = 0;
+                _totalDecodedBytes = 0;
                 _totalRecordCount = 0;
                 return;
             }
 
-            // Clear specific node
             _pendingRecordsPerNode.Remove(node);
             _nextChunkIdPerNode.Remove(node);
             _openChunkIdPerNode.Remove(node);
+            _openFullChunkIdPerNode.Remove(node);
 
             var toRemoveComp = _compressedMap.Keys.Where(k => string.Equals(k.Node, node, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var k in toRemoveComp)
             {
-                if (_compressedMap.TryGetValue(k, out var nodeEntry))
-                {
-                    _totalCompressedBytes -= nodeEntry.Value.ByteSize;
-                    _totalRawBytes -= nodeEntry.Value.Chunk.RawSize;
-                    _totalRecordCount -= nodeEntry.Value.Chunk.RecordCount;
-                    _compressedLru.Remove(nodeEntry);
-                    _compressedMap.Remove(k);
-                }
-                _chunkCallKeys.Remove(k);
+                RemoveChunkCompletelyLocked(k);
             }
 
             var toRemoveDec = _decodedMap.Keys.Where(k => string.Equals(k.Node, node, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -625,6 +921,7 @@ public sealed class NoxApiCallChunkCache
             {
                 if (_decodedMap.TryGetValue(k, out var decEntry))
                 {
+                    _totalDecodedBytes -= decEntry.Value.EstimatedBytes;
                     _decodedLru.Remove(decEntry);
                     _decodedMap.Remove(k);
                 }
@@ -641,23 +938,12 @@ public sealed class NoxApiCallChunkCache
 
     private void EvictCompressedIfNeeded()
     {
-        while (_totalCompressedBytes > _maxCacheBytes && _compressedLru.Count > 1)
+        while ((_totalCompressedBytes + _totalAttachmentBytes) > _maxCacheBytes && _compressedLru.Count > 1)
         {
             var last = _compressedLru.Last;
             if (last == null) break;
 
             var evictedKey = last.Value.Key;
-            _totalCompressedBytes -= last.Value.ByteSize;
-            _totalRawBytes -= last.Value.Chunk.RawSize;
-            _totalRecordCount -= last.Value.Chunk.RecordCount;
-            _compressedMap.Remove(evictedKey);
-            _compressedLru.RemoveLast();
-
-            if (_openChunkIdPerNode.TryGetValue(evictedKey.Node, out ulong openId) && openId == evictedKey.ChunkId)
-            {
-                _openChunkIdPerNode.Remove(evictedKey.Node);
-            }
-
             if (_chunkCallKeys.TryGetValue(evictedKey, out var callKeys))
             {
                 foreach (var ck in callKeys)
@@ -668,14 +954,9 @@ public sealed class NoxApiCallChunkCache
                         _fullPayloadCalls.Remove(ck);
                     }
                 }
-                _chunkCallKeys.Remove(evictedKey);
             }
 
-            if (_decodedMap.TryGetValue(evictedKey, out var decNode))
-            {
-                _decodedLru.Remove(decNode);
-                _decodedMap.Remove(evictedKey);
-            }
+            RemoveChunkCompletelyLocked(evictedKey);
         }
     }
 
@@ -686,11 +967,20 @@ public sealed class NoxApiCallChunkCache
             var last = _decodedLru.Last;
             if (last == null) break;
 
+            _totalDecodedBytes -= last.Value.EstimatedBytes;
             _decodedMap.Remove(last.Value.Key);
             _decodedLru.RemoveLast();
         }
     }
 
-    private sealed record CompressedEntry(ApiChunkKey Key, NoxApiCallChunk Chunk, int ByteSize);
-    private sealed record DecodedEntry(ApiChunkKey Key, IReadOnlyList<NoxRawApiCallRecord> Records);
+    private sealed record CompressedEntry(
+        ApiChunkKey Key,
+        NoxApiCallChunk Chunk,
+        int ByteSize,
+        IReadOnlyDictionary<(string CallId, int Index), string>? ImageRefs);
+
+    private sealed record DecodedEntry(
+        ApiChunkKey Key,
+        IReadOnlyList<NoxRawApiCallRecord> Records,
+        long EstimatedBytes);
 }

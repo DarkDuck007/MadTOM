@@ -26,6 +26,7 @@ public sealed class RawApiCallImageItem
     public string Label { get; set; } = string.Empty;
     public string ContentHash { get; init; } = string.Empty;
     public string MimeType { get; init; } = string.Empty;
+    public byte[]? EncodedBytes { get; init; }
     public Bitmap? Preview { get; init; }
 }
 
@@ -93,6 +94,10 @@ public sealed partial class RawApiCallItemModel : ObservableObject
     public double Temperature { get; init; }
     public string ErrorMessage { get; init; } = string.Empty;
     public NoxTraceContext? TraceContext { get; init; }
+    public bool HasChatId => TraceContext?.HasChatId == true;
+    public string ChatIdText => TraceContext?.HasChatId == true
+        ? TraceContext.ChatId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
     [ObservableProperty] private string _requestJson = string.Empty;
     [ObservableProperty] private string _responseJson = string.Empty;
     private readonly BulkObservableCollection<RawApiCallImageItem> _images = new();
@@ -106,13 +111,13 @@ public sealed partial class RawApiCallItemModel : ObservableObject
     [ObservableProperty] private bool _showRequestJson;
     [ObservableProperty] private bool _showResponseJson;
 
-    internal void ReplaceImages(IReadOnlyList<RawApiCallImageItem> images)
+    public void ReplaceImages(IReadOnlyList<RawApiCallImageItem> images)
     {
         _images.ReplaceAll(images);
         HasImages = _images.Count > 0;
     }
 
-    internal void ReplaceParsedTurns(IReadOnlyList<ParsedTurnItemModel> turns)
+    public void ReplaceParsedTurns(IReadOnlyList<ParsedTurnItemModel> turns)
     {
         _parsedTurns.ReplaceAll(turns);
         HasParsedTurns = _parsedTurns.Count > 0;
@@ -159,6 +164,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     private readonly NoxNodeManager _nodeManager;
     private readonly LogChunkCache _logCache;
     private readonly NoxApiCallChunkCache _apiCache;
+    private readonly NoxChatExplorerCache _chatCache;
     private readonly HashSet<ulong> _inflightLogChunks = new();
     private readonly HashSet<string> _seenApiCallIds = new(StringComparer.Ordinal);
 
@@ -207,6 +213,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
 
     public LogChunkCache LogCache => _logCache;
     public NoxApiCallChunkCache ApiCache => _apiCache;
+    public NoxChatExplorerCache ChatCache => _chatCache;
 
     public ObservableCollection<RawApiCallItemModel> RecentApiCalls { get; } = new();
 
@@ -234,11 +241,13 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     public RawLogsApiTabViewModel(
         NoxNodeManager nodeManager,
         LogChunkCache logCache,
-        NoxApiCallChunkCache apiCache)
+        NoxApiCallChunkCache apiCache,
+        NoxChatExplorerCache? chatCache = null)
     {
         _nodeManager = nodeManager;
         _logCache = logCache;
         _apiCache = apiCache;
+        _chatCache = chatCache ?? new NoxChatExplorerCache();
         InitializeSearch();
         SelectedNode = _nodeManager.Nodes.FirstOrDefault();
     }
@@ -536,7 +545,8 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         {
             // Evict uncompressed details from previously selected raw call if it isn't currently displayed in Chats
             if (!_chatHistoryMembers.Contains(_previousSelectedApiCall) && SelectedNode != null &&
-                _apiCache.HasFullRecord(SelectedNode.Id, _previousSelectedApiCall.CallId))
+                (_apiCache.HasFullRecord(SelectedNode.Id, _previousSelectedApiCall.CallId) ||
+                 _chatCache.HasCall(SelectedNode.Id, ChatKeyOf(_previousSelectedApiCall), _previousSelectedApiCall.CallId)))
             {
                 _previousSelectedApiCall.UnloadDetails();
             }
@@ -571,6 +581,12 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         if (item.IsDetailsLoaded) return;
         var node = SelectedNode;
         if (node == null) return;
+
+        if (_chatCache.TryRestoreSingleCall(node.Id, ChatKeyOf(item), item))
+        {
+            _chatCache.FlushDecodedBlocks(node.Id, ChatKeyOf(item));
+            return;
+        }
 
         var rec = _apiCache.GetRecord(node.Id, item.CallId);
         if (rec != null && !string.IsNullOrWhiteSpace(rec.RawRequestJson))
@@ -621,14 +637,16 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
                 {
                     try
                     {
-                        using var ms = new MemoryStream(img.ImageBytes.ToByteArray());
+                        byte[] encodedBytes = img.ImageBytes.ToByteArray();
+                        using var ms = new MemoryStream(encodedBytes);
                         var bmp = new Bitmap(ms);
                         decodedImages.Add(new RawApiCallImageItem
                         {
                             Label = string.IsNullOrEmpty(img.Label) ? $"Image #{decodedImages.Count + 1}" : img.Label,
-                            ContentHash = Convert.ToHexString(SHA256.HashData(img.ImageBytes.Span)),
+                            ContentHash = Convert.ToHexString(SHA256.HashData(encodedBytes)),
                             MimeType = img.MimeType ?? "image/jpeg",
-                            Preview = bmp
+                            Preview = bmp,
+                            EncodedBytes = encodedBytes
                         });
                     }
                     catch { }
@@ -1256,6 +1274,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
             // Clear local caches and UI collections
             _apiCache.Clear(node.Id);
             _logCache.Clear(node.Id);
+            _chatCache.Clear(node.Id);
 
             _seenApiCallIds.Clear();
             RecentApiCalls.Clear();
