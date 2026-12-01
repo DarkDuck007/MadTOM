@@ -1,0 +1,974 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:MADTOM.Plugins.NoxAI.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="900"
+             x:Class="MADTOM.Plugins.NoxAI.Views.Tabs.SearchLabTabView"
+             x:DataType="vm:SearchLabTabViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.score-low">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.score-mid">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.score-high">
+            <Setter Property="Foreground" Value="{DynamicResource HealthyBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.score-none">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+
+        <Style Selector="ProgressBar.score-low">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.score-mid">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.score-high">
+            <Setter Property="Foreground" Value="{DynamicResource HealthyBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.score-none">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+
+        <Style Selector="TextBlock.weight-pos">
+            <Setter Property="Foreground" Value="{DynamicResource HealthyBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.weight-neg">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+        </Style>
+
+        <Style Selector="Border.flag-on">
+            <Setter Property="Background" Value="{DynamicResource HealthySubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource HealthyBrush}"/>
+        </Style>
+        <Style Selector="Border.flag-off">
+            <Setter Property="Background" Value="{DynamicResource DarkBaseBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        </Style>
+
+        <Style Selector="Border.badge-healthy">
+            <Setter Property="Background" Value="{DynamicResource HealthySubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource HealthyBrush}"/>
+        </Style>
+        <Style Selector="Border.badge-warning">
+            <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+        </Style>
+        <Style Selector="Border.badge-critical">
+            <Setter Property="Background" Value="{DynamicResource CriticalSubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}"/>
+        </Style>
+        <Style Selector="Border.badge-muted">
+            <Setter Property="Background" Value="{DynamicResource DarkBaseBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*" Margin="14" RowSpacing="10">
+
+        <!-- (a) Scorer Header -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="SEARCH LAB"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentTextBrush}"
+                                   VerticalAlignment="Center"/>
+                        <Border Background="{DynamicResource AccentSubtleBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ScorerSummary}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       Foreground="{DynamicResource AccentTextBrush}"/>
+                        </Border>
+                        <Border Classes.badge-healthy="{Binding ScorerModelExists}"
+                                Classes.badge-warning="{Binding !ScorerModelExists}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ScorerModelBadge}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Border>
+                        <TextBlock Text="{Binding ScorerModelPath}"
+                                   ToolTip.Tip="{Binding ScorerModelPath}"
+                                   FontSize="10"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="360"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Command="{Binding RefreshScorerInfoCommand}"
+                            Content="🔄 Refresh"
+                            Padding="10,4"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            IsEnabled="{Binding !IsScorerLoading}"/>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding FeatureFlags}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LabFlagBadge">
+                            <Border Classes.flag-on="{Binding Enabled}"
+                                    Classes.flag-off="{Binding !Enabled}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,2">
+                                <TextBlock Text="{Binding DisplayText}"
+                                           FontSize="10"
+                                           FontFamily="{StaticResource MonoFontFamily}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding ScorerError}"
+                           IsVisible="{Binding HasScorerError}"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource CriticalBrush}"
+                           TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Stacked Lab Sections -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10" Margin="0,0,4,12">
+
+                <!-- (f) Eval Progress (P0) -->
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="EVAL PROGRESS (P0)"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding EvalMessage}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        IsVisible="{Binding HasEvalUpdatedAt}"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="Updated:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding EvalUpdatedAt}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <CheckBox Grid.Column="2"
+                                      Content="Auto-refresh (60s)"
+                                      IsChecked="{Binding EvalAutoRefresh, Mode=TwoWay}"
+                                      FontSize="11"
+                                      VerticalAlignment="Center"/>
+
+                            <Button Grid.Column="3"
+                                    Command="{Binding RefreshEvalStatusCommand}"
+                                    Content="🔄 Refresh"
+                                    Padding="10,4"
+                                    FontSize="11"
+                                    IsEnabled="{Binding !IsEvalLoading}"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding EvalError}"
+                                   IsVisible="{Binding HasEvalError}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource CriticalBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <!-- Stages -->
+                        <ItemsControl ItemsSource="{Binding EvalStages}" IsVisible="{Binding HasEvalStages}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LabEvalStageRow">
+                                    <Border Background="{DynamicResource DarkBaseBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8,6"
+                                            Margin="0,2">
+                                        <StackPanel Spacing="4">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Name}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding State}"
+                                                           IsVisible="{Binding HasState}"
+                                                           FontSize="10"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding ProgressText}"
+                                                           FontSize="10"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Grid>
+                                            <ProgressBar Minimum="0"
+                                                         Maximum="1"
+                                                         Value="{Binding ProgressFraction}"
+                                                         Height="6"
+                                                         MinHeight="6"
+                                                         Foreground="{DynamicResource AccentTextBrush}"
+                                                         Background="{DynamicResource CardBgBrush}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Collapsible pretty JSON -->
+                        <Expander Header="Raw eval_status.json"
+                                  IsVisible="{Binding HasEvalPrettyJson}"
+                                  HorizontalAlignment="Stretch">
+                            <Border Background="{DynamicResource DarkBaseBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8,6">
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                    <SelectableTextBlock Text="{Binding EvalPrettyJson}"
+                                                         FontSize="11"
+                                                         FontFamily="{StaticResource MonoFontFamily}"
+                                                         Foreground="{DynamicResource TextSecondaryBrush}"
+                                                         TextWrapping="Wrap"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- (b) Score Text -->
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                            <TextBlock Text="SCORE TEXT"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="1"
+                                      Content="Is bot message"
+                                      IsChecked="{Binding ScoreInputIsBot, Mode=TwoWay}"
+                                      FontSize="11"
+                                      VerticalAlignment="Center"/>
+                            <Button Grid.Column="2"
+                                    Command="{Binding ScoreTextCommand}"
+                                    Content="Score"
+                                    Padding="12,4"
+                                    FontSize="11"
+                                    IsEnabled="{Binding !IsTextScoreLoading}"/>
+                        </Grid>
+
+                        <TextBox Text="{Binding ScoreInputText, Mode=TwoWay}"
+                                 PlaceholderText="Paste a message to score with lab_info_score..."
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="64"
+                                 MaxHeight="140"
+                                 FontSize="12"/>
+
+                        <TextBlock Text="{Binding TextScoreError}"
+                                   IsVisible="{Binding HasTextScoreError}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource CriticalBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <Border IsVisible="{Binding HasTextScoreResult}"
+                                Background="{DynamicResource DarkBaseBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding TextScoreResult.ScoreText, FallbackValue='—'}"
+                                               Classes.score-low="{Binding TextScoreResult.IsScoreLow, FallbackValue=False}"
+                                               Classes.score-mid="{Binding TextScoreResult.IsScoreMid, FallbackValue=False}"
+                                               Classes.score-high="{Binding TextScoreResult.IsScoreHigh, FallbackValue=False}"
+                                               Classes.score-none="{Binding TextScoreResult.IsScoreNone, FallbackValue=True}"
+                                               FontSize="20"
+                                               FontWeight="Bold"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               VerticalAlignment="Center"/>
+                                    <ProgressBar Grid.Column="1"
+                                                 Minimum="0"
+                                                 Maximum="1"
+                                                 Value="{Binding TextScoreResult.BarValue, FallbackValue=0}"
+                                                 Classes.score-low="{Binding TextScoreResult.IsScoreLow, FallbackValue=False}"
+                                                 Classes.score-mid="{Binding TextScoreResult.IsScoreMid, FallbackValue=False}"
+                                                 Classes.score-high="{Binding TextScoreResult.IsScoreHigh, FallbackValue=False}"
+                                                 Classes.score-none="{Binding TextScoreResult.IsScoreNone, FallbackValue=True}"
+                                                 Height="8"
+                                                 MinHeight="8"
+                                                 Background="{DynamicResource CardBgBrush}"
+                                                 VerticalAlignment="Center"/>
+                                    <Border Grid.Column="2"
+                                            IsVisible="{Binding TextScoreResult.HasRule, FallbackValue=False}"
+                                            Background="{DynamicResource WarningSubtleBrush}"
+                                            BorderBrush="{DynamicResource WarningBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TextScoreResult.Rule, FallbackValue=''}"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   Foreground="{DynamicResource WarningBrush}"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="3"
+                                               Text="{Binding TextScoreResult.ElapsedText, FallbackValue=''}"
+                                               FontSize="10"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Flag chips -->
+                                <ItemsControl ItemsSource="{Binding TextScoreResult.FlagNames}"
+                                              IsVisible="{Binding TextScoreResult.HasFlags, FallbackValue=False}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border Background="{DynamicResource AccentSubtleBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="6,2">
+                                                <TextBlock Text="{Binding}"
+                                                           FontSize="10"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Top features -->
+                                <StackPanel Spacing="4"
+                                            IsVisible="{Binding TextScoreResult.HasTopFeatures, FallbackValue=False}">
+                                    <TextBlock Text="TOP FEATURES"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ItemsControl ItemsSource="{Binding TextScoreResult.TopFeatures}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LabFeatureContribution">
+                                                <Grid ColumnDefinitions="*,90" Margin="0,1">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Feature}"
+                                                               FontSize="11"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding WeightText}"
+                                                               Classes.weight-pos="{Binding IsPositive}"
+                                                               Classes.weight-neg="{Binding IsNegative}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               HorizontalAlignment="Right"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- (c) Chat Messages -->
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock Grid.Column="0"
+                                       Text="CHAT MESSAGES"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Chat ID:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding ChatIdText, Mode=TwoWay}"
+                                         PlaceholderText="-100..."
+                                         Width="150"
+                                         FontSize="11"
+                                         FontFamily="{StaticResource MonoFontFamily}"/>
+                                <Button Content="Use selected"
+                                        Command="{Binding UseSelectedChatCommand}"
+                                        IsVisible="{Binding HasChatPicker}"
+                                        Padding="6,4"
+                                        FontSize="10"
+                                        ToolTip.Tip="Fill from the chat selected in Raw Logs &amp; API"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Last N:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <NumericUpDown Value="{Binding ChatLastN, Mode=TwoWay}"
+                                               Minimum="1"
+                                               Maximum="2000"
+                                               Increment="10"
+                                               FormatString="0"
+                                               ClipValueToMinMax="True"
+                                               Width="100"
+                                               FontSize="11"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="3"
+                                      Content="Explain"
+                                      IsChecked="{Binding ChatExplain, Mode=TwoWay}"
+                                      FontSize="11"
+                                      VerticalAlignment="Center"/>
+                            <Button Grid.Column="4"
+                                    Command="{Binding ScoreChatMessagesCommand}"
+                                    Content="Score"
+                                    Padding="12,4"
+                                    FontSize="11"
+                                    IsEnabled="{Binding !IsChatScoreLoading}"/>
+                            <TextBlock Grid.Column="5"
+                                       Text="{Binding ChatScoreElapsedText}"
+                                       FontSize="10"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding ChatScoreError}"
+                                   IsVisible="{Binding HasChatScoreError}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource CriticalBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Text="{Binding ChatScoreSummaryLine}"
+                                   IsVisible="{Binding HasChatScoreItems}"
+                                   FontSize="11"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <Border IsVisible="{Binding HasChatScoreItems}"
+                                Background="{DynamicResource DarkBaseBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                ClipToBounds="True">
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Grid.Row="0"
+                                        Background="{DynamicResource CardBgBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="10,5">
+                                    <Grid ColumnDefinitions="56,140,*,200" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="SCORE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Grid.Column="1" Text="SENDER" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Grid.Column="2" Text="TEXT" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Grid.Column="3" Text="FLAGS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </Grid>
+                                </Border>
+
+                                <ListBox Grid.Row="1"
+                                         ItemsSource="{Binding ChatScoreItems}"
+                                         SelectedItem="{Binding SelectedChatMessage, Mode=TwoWay}"
+                                         MaxHeight="280"
+                                         Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LabChatScoreItem">
+                                            <Grid ColumnDefinitions="56,140,*,200" ColumnSpacing="8" Margin="2,2">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding ScoreText}"
+                                                           Classes.score-low="{Binding IsScoreLow}"
+                                                           Classes.score-mid="{Binding IsScoreMid}"
+                                                           Classes.score-high="{Binding IsScoreHigh}"
+                                                           Classes.score-none="{Binding IsScoreNone}"
+                                                           FontSize="11"
+                                                           FontWeight="Bold"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <Border IsVisible="{Binding IsBot}"
+                                                            Background="{DynamicResource AccentSubtleBrush}"
+                                                            CornerRadius="3"
+                                                            Padding="4,1"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="BOT" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding DisplaySender}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding PreviewText}"
+                                                           ToolTip.Tip="{Binding FullText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           MaxLines="2"
+                                                           TextWrapping="Wrap"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3"
+                                                           Text="{Binding FlagsSummary}"
+                                                           ToolTip.Tip="{Binding FlagsSummary}"
+                                                           FontSize="10"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- Selected item top_features -->
+                        <Border IsVisible="{Binding HasSelectedChatMessage}"
+                                Background="{DynamicResource DarkBaseBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="SELECTED MESSAGE FEATURES"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding SelectedChatMessage.DisplaySender, FallbackValue=''}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <Border IsVisible="{Binding SelectedChatMessage.HasRule, FallbackValue=False}"
+                                            Background="{DynamicResource WarningSubtleBrush}"
+                                            BorderBrush="{DynamicResource WarningBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="5,1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedChatMessage.Rule, FallbackValue=''}"
+                                                   FontSize="9"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   Foreground="{DynamicResource WarningBrush}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <TextBlock Text="No top_features returned (enable 'Explain' and re-score to inspect feature weights)."
+                                           IsVisible="{Binding !SelectedChatMessage.HasTopFeatures, FallbackValue=True}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextMutedBrush}"/>
+
+                                <ItemsControl ItemsSource="{Binding SelectedChatMessage.TopFeatures}"
+                                              IsVisible="{Binding SelectedChatMessage.HasTopFeatures, FallbackValue=False}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LabFeatureContribution">
+                                            <Grid ColumnDefinitions="*,90" Margin="0,1">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Feature}"
+                                                           FontSize="11"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding WeightText}"
+                                                           Classes.weight-pos="{Binding IsPositive}"
+                                                           Classes.weight-neg="{Binding IsNegative}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           HorizontalAlignment="Right"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- (d) Segments Preview -->
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock Grid.Column="0"
+                                       Text="SEGMENTS PREVIEW"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Chat ID:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding ChatIdText, Mode=TwoWay}"
+                                         PlaceholderText="-100..."
+                                         Width="150"
+                                         FontSize="11"
+                                         FontFamily="{StaticResource MonoFontFamily}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Last N:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <NumericUpDown Value="{Binding SegmentsLastN, Mode=TwoWay}"
+                                               Minimum="1"
+                                               Maximum="2000"
+                                               Increment="20"
+                                               FormatString="0"
+                                               ClipValueToMinMax="True"
+                                               Width="100"
+                                               FontSize="11"/>
+                            </StackPanel>
+                            <Button Grid.Column="3"
+                                    Command="{Binding PreviewSegmentsCommand}"
+                                    Content="Preview"
+                                    Padding="12,4"
+                                    FontSize="11"
+                                    IsEnabled="{Binding !IsSegmentsLoading}"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding SegmentsError}"
+                                   IsVisible="{Binding HasSegmentsError}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource CriticalBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSegments}">
+                            <ItemsControl ItemsSource="{Binding SegmentKindCounts}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LabCountBadge">
+                                        <Border Classes.badge-healthy="{Binding IsHealthy}"
+                                                Classes.badge-warning="{Binding IsWarning}"
+                                                Classes.badge-critical="{Binding IsCritical}"
+                                                Classes.badge-muted="{Binding IsMuted}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="6,2">
+                                            <TextBlock Text="{Binding DisplayText}"
+                                                       FontSize="10"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding SegmentsMetaLine}"
+                                       FontSize="10"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <ScrollViewer IsVisible="{Binding HasSegments}" MaxHeight="360" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Segments}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LabSegmentCard">
+                                        <Border Background="{DynamicResource DarkBaseBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="10,8"
+                                                Margin="0,3">
+                                            <StackPanel Spacing="6">
+                                                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4">
+                                                    <Border Classes.badge-healthy="{Binding IsNormal}"
+                                                            Classes.badge-warning="{Binding IsSparse}"
+                                                            Classes.badge-critical="{Binding IsOversized}"
+                                                            Classes.badge-muted="{Binding IsSkipped}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Padding="6,1">
+                                                        <TextBlock Text="{Binding Kind}"
+                                                                   FontSize="10"
+                                                                   FontWeight="Bold"
+                                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding CloseReason}"
+                                                               FontSize="10"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding RowsRangeText}"
+                                                               FontSize="10"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding InfoMassText}"
+                                                               FontSize="10"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding CountsText}"
+                                                               FontSize="10"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                </WrapPanel>
+
+                                                <Border IsVisible="{Binding HasRendered}"
+                                                        Background="{DynamicResource CardBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="8,6">
+                                                    <SelectableTextBlock Text="{Binding Rendered}"
+                                                                         FontSize="11"
+                                                                         FontFamily="{StaticResource MonoFontFamily}"
+                                                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                         TextWrapping="Wrap"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
+                <!-- (e) Membership -->
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Text="MEMBERSHIP"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    Command="{Binding RefreshMembershipCommand}"
+                                    Content="🔄 Refresh"
+                                    Padding="10,4"
+                                    FontSize="11"
+                                    IsEnabled="{Binding !IsMembershipLoading}"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding MembershipError}"
+                                   IsVisible="{Binding HasMembershipError}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource CriticalBrush}"
+                                   TextWrapping="Wrap"/>
+
+                        <!-- Counts -->
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="Bot status:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <ItemsControl ItemsSource="{Binding MembershipStatusCounts}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LabCountBadge">
+                                            <Border Background="{DynamicResource DarkBaseBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="6,2">
+                                                <TextBlock Text="{Binding DisplayText}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="Events:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <ItemsControl ItemsSource="{Binding MembershipEventCounts}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LabCountBadge">
+                                            <Border Background="{DynamicResource DarkBaseBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="6,2">
+                                                <TextBlock Text="{Binding DisplayText}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Groups & Events -->
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <!-- Groups -->
+                            <Border Grid.Column="0"
+                                    Background="{DynamicResource DarkBaseBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    ClipToBounds="True">
+                                <Grid RowDefinitions="Auto,Auto,*">
+                                    <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                        <TextBlock Text="GROUPS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </Border>
+                                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                        <Grid ColumnDefinitions="115,*,75,135" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0" Text="CHAT ID" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="TITLE" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="2" Text="STATUS" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="3" Text="STATUS AT" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="2" MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                        <Panel>
+                                            <TextBlock Text="No groups loaded."
+                                                       IsVisible="{Binding !HasMembershipGroups}"
+                                                       Margin="10"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <ItemsControl ItemsSource="{Binding MembershipGroups}" IsVisible="{Binding HasMembershipGroups}" Margin="6,4">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:LabMembershipGroupRow">
+                                                        <Grid ColumnDefinitions="115,*,75,135" ColumnSpacing="6" Margin="2,2">
+                                                            <SelectableTextBlock Grid.Column="0" Text="{Binding ChatId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" ToolTip.Tip="{Binding DisplayTitle}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <Border Grid.Column="2"
+                                                                    Classes.badge-healthy="{Binding IsMember}"
+                                                                    Classes.badge-warning="{Binding IsLeft}"
+                                                                    Classes.badge-critical="{Binding IsKicked}"
+                                                                    Classes.badge-muted="{Binding IsUnknown}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="3"
+                                                                    Padding="4,1"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding BotStatus}" FontSize="9" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="3" Text="{Binding BotStatusAt}" ToolTip.Tip="{Binding BotStatusAt}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Panel>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- Recent Events -->
+                            <Border Grid.Column="1"
+                                    Background="{DynamicResource DarkBaseBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    ClipToBounds="True">
+                                <Grid RowDefinitions="Auto,Auto,*">
+                                    <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                        <TextBlock Text="RECENT EVENTS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    </Border>
+                                    <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,4">
+                                        <Grid ColumnDefinitions="105,85,55,70,55,*" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0" Text="CHAT ID" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="USER ID" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="2" Text="KIND" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="3" Text="SOURCE" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="4" Text="ROW" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Grid.Column="5" Text="AT" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="2" MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                        <Panel>
+                                            <TextBlock Text="No recent events."
+                                                       IsVisible="{Binding !HasMembershipEvents}"
+                                                       Margin="10"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <ItemsControl ItemsSource="{Binding MembershipEvents}" IsVisible="{Binding HasMembershipEvents}" Margin="6,4">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:LabMembershipEventRow">
+                                                        <Grid ColumnDefinitions="105,85,55,70,55,*" ColumnSpacing="6" Margin="2,2">
+                                                            <SelectableTextBlock Grid.Column="0" Text="{Binding ChatId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                            <SelectableTextBlock Grid.Column="1" Text="{Binding UserId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Kind}" FontSize="10" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Source}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding AtRowId}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="5" Text="{Binding AtTs}" ToolTip.Tip="{Binding AtTs}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Panel>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

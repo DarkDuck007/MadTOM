@@ -1,0 +1,59 @@
+name: Android publish validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: ${{ matrix.app }} / ${{ matrix.rid }} / ${{ matrix.runtime }}
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.runtime == 'native-aot' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [studio, ipcam]
+        rid: [android-arm, android-arm64, android-x64]
+        runtime: [coreclr, native-aot]
+    defaults:
+      run:
+        working-directory: MADTOM_DOTNET
+        shell: bash
+    env:
+      APP: ${{ matrix.app }}
+      RID: ${{ matrix.rid }}
+      RUNTIME: ${{ matrix.runtime }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: MADTOM_DOTNET/global.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '21'
+      - name: Install Android workload
+        run: |
+          dotnet workload update --version 11.0.100.1
+          dotnet workload install android --version 11.0.100.1
+      - name: Install Android SDK dependencies and publish APK
+        run: |
+          case "$APP" in
+            studio) project=src/Host/MADTOM.Studio.Android/MADTOM.Studio.Android.csproj ;;
+            ipcam) project=src/Plugins/IPCam/MADTOM.Plugins.IPCam.Android/MADTOM.Plugins.IPCam.Android.csproj ;;
+          esac
+          flags=()
+          if [[ "$RUNTIME" == native-aot ]]; then
+            flags+=(-p:PublishAot=true)
+          fi
+          dotnet build "$project" -t:InstallAndroidDependencies -f net11.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:AcceptAndroidSdkLicenses=true -r "$RID" "${flags[@]}"
+          dotnet publish "$project" -c Release -r "$RID" "${flags[@]}" -o "$RUNNER_TEMP/apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-${{ matrix.rid }}-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/apk/*.apk
+          if-no-files-found: error

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MADTOM.Plugins.VideoFeedCenter</AssemblyName>
+    <RootNamespace>MADTOM.Plugins.VideoFeedCenter</RootNamespace>
+    <PackageId>$(MSBuildProjectName)</PackageId>
+    <DefineConstants>$(DefineConstants);MADTOM_ANDROID_STUDIO</DefineConstants>
+  </PropertyGroup>
+
+  <Import Project="VideoFeedCenter.Shared.props" />
+</Project>

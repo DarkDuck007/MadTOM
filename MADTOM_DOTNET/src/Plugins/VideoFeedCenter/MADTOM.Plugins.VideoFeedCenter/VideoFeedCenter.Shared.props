@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\MADTOM.PluginContracts\MADTOM.PluginContracts.csproj" />
+    <ProjectReference Include="..\..\..\Core\MADTOM.Protocol\MADTOM.Protocol.csproj" />
+    <ProjectReference Include="..\..\..\Core\MADTOM.Identity\MADTOM.Identity.csproj" />
+    <ProjectReference Include="..\..\..\Core\MADTOM.Media.Contracts\MADTOM.Media.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.67.0" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
+  </ItemGroup>
+</Project>
