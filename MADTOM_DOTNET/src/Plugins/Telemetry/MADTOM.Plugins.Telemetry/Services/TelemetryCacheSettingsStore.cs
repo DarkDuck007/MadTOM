@@ -12,7 +12,7 @@ public sealed class TelemetryCacheSettingsStore
     public Settings Load()
     {
         Settings settings;
-        try { settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_path)) ?? new(); }
+        try { settings = JsonSerializer.Deserialize(File.ReadAllText(_path), TelemetryJsonContext.Default.CacheSettings) ?? new(); }
         catch { settings = new(); }
         if (settings.RetentionMinutes is < 1 or > 1440) settings.RetentionMinutes = 60;
         if (settings.LiveLimitMiB is < 1 or > 4096) settings.LiveLimitMiB = 64;
@@ -37,7 +37,7 @@ public sealed class TelemetryCacheSettingsStore
             throw new ArgumentOutOfRangeException(nameof(settings));
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(settings));
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(settings, TelemetryJsonContext.Default.CacheSettings));
         File.Move(_path + ".tmp", _path, true);
     }
     public sealed class Settings

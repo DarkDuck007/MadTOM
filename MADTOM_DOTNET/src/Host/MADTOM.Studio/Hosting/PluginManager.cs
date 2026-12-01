@@ -12,8 +12,10 @@ namespace MADTOM.Console.Hosting;
 public sealed class LoadedPluginDescriptor
 {
     public required IPluginModule Module { get; init; }
+#if !MADTOM_NATIVE_AOT
     public PluginLoadContext? LoadContext { get; init; }
     public WeakReference? AlcWeakRef { get; set; }
+#endif
     public bool IsActive { get; set; }
 }
 
@@ -51,6 +53,10 @@ public sealed class PluginManager : IAsyncDisposable
     /// <summary>
     /// Discovers and loads external plugin DLLs from a given directory using collectible ALCs.
     /// </summary>
+#if MADTOM_NATIVE_AOT
+    public Task LoadPluginsFromDirectoryAsync(string directoryPath, CancellationToken ct = default)
+        => throw new PlatformNotSupportedException("External plugin DLLs require a managed MADTOM Studio build.");
+#else
     public async Task LoadPluginsFromDirectoryAsync(string directoryPath, CancellationToken ct = default)
     {
         if (!Directory.Exists(directoryPath))
@@ -92,6 +98,8 @@ public sealed class PluginManager : IAsyncDisposable
         }
     }
 
+#endif
+
     /// <summary>
     /// Gracefully stops and unloads a specific plugin.
     /// </summary>
@@ -105,17 +113,22 @@ public sealed class PluginManager : IAsyncDisposable
         // 2. Dispose module
         await descriptor.Module.DisposeAsync();
 
+#if !MADTOM_NATIVE_AOT
         // 3. If loaded via custom ALC, trigger unload
         if (descriptor.LoadContext != null)
         {
             descriptor.LoadContext.Unload();
         }
 
+#endif
+
         _plugins.Remove(descriptor);
 
+#if !MADTOM_NATIVE_AOT
         // Force GC sweep to collect collectible ALC
         GC.Collect();
         GC.WaitForPendingFinalizers();
+#endif
     }
 
     public async ValueTask DisposeAsync()
@@ -126,13 +139,17 @@ public sealed class PluginManager : IAsyncDisposable
             {
                 await p.Module.StopAsync();
                 await p.Module.DisposeAsync();
+#if !MADTOM_NATIVE_AOT
                 p.LoadContext?.Unload();
+#endif
             }
             catch { }
         }
 
         _plugins.Clear();
+#if !MADTOM_NATIVE_AOT
         GC.Collect();
+#endif
     }
 }
 

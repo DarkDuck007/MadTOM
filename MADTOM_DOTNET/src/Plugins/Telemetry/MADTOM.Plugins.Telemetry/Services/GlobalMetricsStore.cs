@@ -216,7 +216,7 @@ public sealed class GlobalMetricsStore
                 if (File.Exists(_filePath))
                 {
                     string json = File.ReadAllText(_filePath);
-                    var items = JsonSerializer.Deserialize<List<GlobalMetricConfigItem>>(json);
+                    var items = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.GlobalMetrics);
                     if (items != null && items.Count > 0)
                     {
                         _items = items;
@@ -250,7 +250,7 @@ public sealed class GlobalMetricsStore
                 {
                     Directory.CreateDirectory(dir);
                 }
-                string json = JsonSerializer.Serialize(_items, new JsonSerializerOptions { WriteIndented = true });
+                string json = JsonSerializer.Serialize(_items, TelemetryJsonContext.Indented.GlobalMetrics);
                 File.WriteAllText(_filePath, json);
             }
             catch

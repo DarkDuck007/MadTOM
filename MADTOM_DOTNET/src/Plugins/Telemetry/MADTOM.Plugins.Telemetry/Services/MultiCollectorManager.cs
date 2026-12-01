@@ -46,7 +46,7 @@ public sealed class MultiCollectorManager : IAsyncDisposable
                     string json = File.ReadAllText(_storePath).Trim();
                     if (!string.IsNullOrEmpty(json))
                     {
-                        var configs = JsonSerializer.Deserialize<List<CollectorEndpointConfig>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        var configs = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.CollectorEndpoints);
                         if (configs != null && configs.Count > 0)
                         {
                             foreach (var cfg in configs)
@@ -81,7 +81,7 @@ public sealed class MultiCollectorManager : IAsyncDisposable
 
             string temporary = _storePath + ".tmp";
             var list = ConfiguredEndpoints.ToList();
-            File.WriteAllText(temporary, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(list, TelemetryJsonContext.Indented.CollectorEndpoints));
             File.Move(temporary, _storePath, overwrite: true);
         }
         catch (Exception)

@@ -114,9 +114,12 @@ Located at the repository root. Compiles the Go backend daemons (`madtom-collect
 
 ### 2. `./publish.sh` — .NET Self-Contained Linux Publishing
 
-Located at `MADTOM_DOTNET/publish.sh` and symlinked to root `./publish.sh`. Produces self-contained, single-file Linux executables with embedded native SkiaSharp and Avalonia runtime libraries. Target machines do **not** need the .NET SDK or runtime installed.
+The root `./publish.sh` calls the publisher under `MADTOM_DOTNET`. It uses the .NET 11 SDK and defaults to managed, self-contained Linux executables. Both publish modes include the runtime needed by the application.
 
-**Output directory**: `MADTOM_DOTNET/publish/{OS_arch}/`
+- Managed output goes to `MADTOM_DOTNET/publish/<rid>/`.
+- Native AOT output goes to `MADTOM_DOTNET/publish/aot/<rid>/<executable>/`. Deploy the full application directory so its native libraries and resources stay with the executable.
+
+Native AOT publishing requires the Linux native compiler, linker, C library headers, and zlib development package for the target. For cross-architecture builds, provide a matching compiler and sysroot. Build against the oldest glibc baseline you deploy to and verify the target CPU requirements for .NET 11. See [Microsoft's Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/) and [hardware requirements](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements).
 
 #### Syntax
 ```bash
@@ -129,9 +132,10 @@ Located at `MADTOM_DOTNET/publish.sh` and symlinked to root `./publish.sh`. Prod
 | `-a`, `--arch`, `-r`, `--rid` | `linux-x64` \| `linux-arm64` \| `linux-arm` \| `all` | Target Linux RID/architecture (default: host RID). Aliases: `x64`, `amd64`, `arm64`, `aarch64`, `arm`, `armv7` |
 | `-p`, `--project` | `studio` \| `telemetry-app` \| `squeeze-app` \| `videofeedcenter-app` \| `ipcam-app` \| `feedd` \| `android-app` \| `mediacenter-app` \| `noxai-app` \| `slideforge-app` \| `audiosync-app` \| `vna-app` \| `connection-app` \| `all` | Project to publish (default: `all`). `console` accepted as legacy alias for `studio`. |
 | `-c`, `--config` | `Release` \| `Debug` | Build configuration (default: `Release`) |
+| `--aot` | *(none)* | Publish Native AOT for the selected project and Linux RID |
 | `--single-file` | *(none)* | Package into single-file executable (default: enabled) |
 | `--no-single-file` | *(none)* | Output loose directory of assemblies and native shared libraries |
-| `--clean` | *(none)* | Delete `MADTOM_DOTNET/publish/` before building |
+| `--clean` | *(none)* | Delete previous artifacts for the selected publish mode |
 | `-h`, `--help` | *(none)* | Display help message and exit |
 
 #### Examples
@@ -150,7 +154,28 @@ Located at `MADTOM_DOTNET/publish.sh` and symlinked to root `./publish.sh`. Prod
 
 # Publish only the standalone NOX AI Control Center application
 ./publish.sh -p noxai-app
+
+# Publish the Native AOT build of Studio
+./publish.sh --aot -p studio -a linux-x64
 ```
+
+`--no-single-file` is available for managed publishing.
+
+#### Studio and IPCam Android APKs
+
+Use the .NET 11 Android workload, Microsoft OpenJDK 21, and the Android SDK. Install the Android NDK for Native AOT validation. Run from `MADTOM_DOTNET` so the SDK pin applies.
+
+```bash
+cd MADTOM_DOTNET
+dotnet workload update --version 11.0.100.1
+dotnet workload install android --version 11.0.100.1
+dotnet publish src/Host/MADTOM.Studio.Android/MADTOM.Studio.Android.csproj -c Release -r android-arm64
+dotnet publish src/Plugins/IPCam/MADTOM.Plugins.IPCam.Android/MADTOM.Plugins.IPCam.Android.csproj -c Release -r android-arm64
+```
+
+The embedded Video Feed Center ingest server runs in desktop Studio and `madtom-feedd`. Android Studio displays the module and its server availability. IPCam Android can pair with the desktop or daemon server.
+
+Release APKs use CoreCLR with the workload's ReadyToRun default. Add `-p:PublishAot=true` to either publish command to validate the experimental Native AOT build. The **Android publish validation** workflow publishes both runtime modes for the supported Android RIDs. On a physical device, check Studio startup and IPCam camera permission, preview, pairing, and streaming.
 
 ---
 
@@ -462,7 +487,7 @@ Both desktop clients accept the environment variable `MADTOM_HISTORY_TIMING=1` f
 
 The primary desktop user interface hosting plugins (Telemetry, SQUEEZE, Android Toolkit, AudioSync, MediaCenter, Nox AI, SlideForge, VNA, Connection Toolkit), fleet topology, downsampled graphs, and process lists.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Studio/MADTOM.Studio`
 
 #### Command-Line Options
@@ -494,7 +519,7 @@ dotnet run --project MADTOM_DOTNET/src/Host/MADTOM.Studio/MADTOM.Studio.csproj -
 
 A standalone, focused telemetry viewer packaging the telemetry plugin directly without the full MADTOM Studio shell.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.Telemetry.App/MADTOM.Plugins.Telemetry.App`
 
 #### Running
@@ -508,7 +533,7 @@ dotnet run --project MADTOM_DOTNET/src/Plugins/Telemetry/MADTOM.Plugins.Telemetr
 
 A standalone, focused media transcoding client packaging the SQUEEZE plugin directly, allowing dedicated queue monitoring, media job submission, hardware probing, and transcode control.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.Squeeze.App/MADTOM.Plugins.Squeeze.App`
 
 #### Running
@@ -522,7 +547,7 @@ dotnet run --project MADTOM_DOTNET/src/Plugins/Squeeze/MADTOM.Plugins.Squeeze.Ap
 
 The dedicated background engine daemon powering multi-channel video feed ingestion, SRT/RTP packet routing, GPU frame hardware decoding (via VAAPI / NVDEC), and local IPC distribution.
 
-- **Technology**: .NET 10 Daemon / Avalonia-decoupled headless service
+- **Technology**: .NET 11 Daemon / Avalonia-decoupled headless service
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/madtom-feedd/madtom-feedd`
 - **Default IPC Socket**: `/tmp/madtom-feedd.sock`
 - **Default Network Port**: `7443` (TCP/mTLS)
@@ -550,7 +575,7 @@ dotnet run --project MADTOM_DOTNET/src/Plugins/VideoFeedCenter/MADTOM.Feed.Daemo
 
 A standalone, focused multi-camera and stream grid monitoring client packaging the Video Feed Center plugin directly without the full MADTOM Studio shell.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.VideoFeedCenter.App/MADTOM.Plugins.VideoFeedCenter.App`
 
 #### Running
@@ -564,7 +589,7 @@ dotnet run --project MADTOM_DOTNET/src/Plugins/VideoFeedCenter/MADTOM.Plugins.Vi
 
 A standalone, focused camera configuration and streaming utility packaging the IPCam plugin directly, supporting on-device camera discovery, RTSP/SRT streaming parameters, resolution adjustments, and device health inspection.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.IPCam.App/MADTOM.Plugins.IPCam.App`
 
 #### Running
@@ -656,7 +681,7 @@ cd MADTOM_GOLANG && go run ./cmd/noxchat-probe -listen :50055 -node-id dev-probe
 
 A standalone, focused desktop control center packaging the NOX AI plugin directly without the full MADTOM Studio shell. Provides dedicated access to all 7 workspaces: Telemetry & Usage, Direct Chat, Memories & RAG (including User Profiles & Avatars), Stickers & GIFs, Images, Active Jobs, and Raw Logs & API (with server-side retained log search, correlated chat trace inspection, and BiDi HarfBuzz typography).
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.NoxAI.App/MADTOM.Plugins.NoxAI.App`
 
 #### Running
@@ -739,7 +764,7 @@ cd MADTOM_GOLANG && go run ./cmd/slideforge-probe -state-dir /tmp/sf-probe -inse
 
 A standalone, focused desktop control center packaging the SlideForge plugin directly without the full MADTOM Studio shell. Provides dedicated access to all 7 workspaces: Overview & Telemetry, Jobs, Users & Quota, Guides & Tips, Sandbox, Config, and Raw Logs & API.
 
-- **Technology**: Avalonia UI (.NET 10)
+- **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.SlideForge.App/MADTOM.Plugins.SlideForge.App`
 - **Publish Project Key**: `slideforge-app` (`./MADTOM_DOTNET/publish.sh -p slideforge-app`)
 

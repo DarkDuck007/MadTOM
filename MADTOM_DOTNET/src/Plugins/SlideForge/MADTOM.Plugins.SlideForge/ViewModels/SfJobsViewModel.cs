@@ -278,7 +278,7 @@ public sealed partial class SfJobsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var root = await _rpc.CallAsync("get_job", new { job_id = row.JobId }, ct);
+            var root = await _rpc.CallAsync("get_job", new Dictionary<string, object?> { ["job_id"] = row.JobId }, ct);
             var detail = ParseJobDetail(row.JobId, root);
             Detail = detail;
             await TryPopulateFilesFromListRpcAsync(detail, ct);
@@ -305,7 +305,7 @@ public sealed partial class SfJobsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var root = await _rpc.CallAsync("list_job_files", new { job_id = Detail.JobId }, ct);
+            var root = await _rpc.CallAsync("list_job_files", new Dictionary<string, object?> { ["job_id"] = Detail.JobId }, ct);
             ApplyListedFiles(Detail, root);
             ErrorMessage = null;
         }
@@ -328,7 +328,7 @@ public sealed partial class SfJobsViewModel : ObservableObject
         if (_rpc is null) return;
         try
         {
-            var root = await _rpc.CallAsync("list_job_files", new { job_id = detail.JobId }, ct);
+            var root = await _rpc.CallAsync("list_job_files", new Dictionary<string, object?> { ["job_id"] = detail.JobId }, ct);
             if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
             {
                 ApplyListedFiles(detail, root);
@@ -525,7 +525,7 @@ public sealed partial class SfJobsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _rpc.CallAsync("cancel_job", new { job_id = jobId }, ct);
+            await _rpc.CallAsync("cancel_job", new Dictionary<string, object?> { ["job_id"] = jobId }, ct);
             ErrorMessage = null;
             await SelectAsync(SelectedJob, ct);
         }
@@ -551,7 +551,7 @@ public sealed partial class SfJobsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _rpc.CallAsync("extend_job", new { job_id = jobId }, ct);
+            await _rpc.CallAsync("extend_job", new Dictionary<string, object?> { ["job_id"] = jobId }, ct);
             ErrorMessage = null;
             await SelectAsync(SelectedJob, ct);
         }

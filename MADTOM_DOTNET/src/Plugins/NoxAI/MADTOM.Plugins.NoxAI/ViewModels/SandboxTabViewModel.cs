@@ -1916,63 +1916,7 @@ public sealed partial class SandboxTabViewModel : ObservableObject, IDisposable
     private static void EnsureAvaloniaSkiaInitialized()
     {
         if (_avaloniaSkiaInitialized || Application.Current != null) return;
+        Avalonia.Skia.SkiaPlatform.Initialize();
         _avaloniaSkiaInitialized = true;
-        try
-        {
-            string[] nativeCandidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/runtimes/linux-x64/native/libSkiaSharp.so"),
-                Path.Combine(AppContext.BaseDirectory, "runtimes/linux-x64/native/libSkiaSharp.so")
-            };
-            string nativePath = string.Empty;
-            foreach (var np in nativeCandidates)
-            {
-                if (File.Exists(np))
-                {
-                    nativePath = Path.GetFullPath(np);
-                    break;
-                }
-            }
-
-            string[] candidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "Avalonia.Skia.dll")
-            };
-            foreach (var path in candidates)
-            {
-                if (File.Exists(path))
-                {
-                    var asm = System.Reflection.Assembly.LoadFrom(Path.GetFullPath(path));
-                    var skiaSharpAsm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "SkiaSharp")
-                        ?? System.Reflection.Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "SkiaSharp.dll"));
-
-                    if (skiaSharpAsm != null && !string.IsNullOrEmpty(nativePath))
-                    {
-                        try
-                        {
-                            System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(skiaSharpAsm, (name, _, _) =>
-                                name.Contains("SkiaSharp")
-                                    ? System.Runtime.InteropServices.NativeLibrary.Load(nativePath)
-                                    : IntPtr.Zero);
-                        }
-                        catch
-                        {
-                            // Resolver may already be registered by another test class
-                        }
-                    }
-
-                    var skiaPlatform = asm.GetType("Avalonia.Skia.SkiaPlatform");
-                    skiaPlatform?.GetMethod("Initialize", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, Type.EmptyTypes, null)?.Invoke(null, null);
-                    break;
-                }
-            }
-        }
-        catch
-        {
-            // Ignore in headless environments without Skia binaries
-        }
     }
 }

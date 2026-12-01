@@ -78,12 +78,11 @@ public sealed class GraphLayoutStore(string path)
             string json = File.ReadAllText(path).Trim();
             if (string.IsNullOrEmpty(json)) return result;
 
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
             // 1. Try modern dictionary with GraphGroupConfig: { "aggregated": [ { "Graphs": [ ... ] } ] }
             try
             {
-                var groupDict = JsonSerializer.Deserialize<Dictionary<string, List<GraphGroupConfig>>>(json, options);
+                var groupDict = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.GraphGroups);
                 if (groupDict != null && groupDict.Count > 0)
                 {
                     bool isValidGroupFormat = groupDict.Values.Any(v => v != null && v.Any(g => g.Graphs != null && g.Graphs.Count > 0));
@@ -102,7 +101,7 @@ public sealed class GraphLayoutStore(string path)
             // 2. Fallback: dictionary of flat GraphItemConfig: { "aggregated": [ { "Series": [ ... ] } ] }
             try
             {
-                var flatDict = JsonSerializer.Deserialize<Dictionary<string, List<GraphItemConfig>>>(json, options);
+                var flatDict = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.GraphItemsByHost);
                 if (flatDict != null && flatDict.Count > 0)
                 {
                     foreach (var kvp in flatDict)
@@ -120,7 +119,7 @@ public sealed class GraphLayoutStore(string path)
             // 3. Fallback: single List<GraphItemConfig> (legacy format) -> map to "aggregated"
             try
             {
-                var list = JsonSerializer.Deserialize<List<GraphItemConfig>>(json, options);
+                var list = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.GraphItems);
                 if (list != null && list.Count > 0)
                 {
                     result["aggregated"] = list.Select(item => new GraphGroupConfig(item)).ToList();
@@ -132,7 +131,7 @@ public sealed class GraphLayoutStore(string path)
             // 4. Fallback: legacy string[] metrics -> map to "aggregated"
             try
             {
-                var legacy = JsonSerializer.Deserialize<string[]>(json, options);
+                var legacy = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.Strings);
                 if (legacy != null)
                 {
                     result["aggregated"] = legacy.Select(m => new GraphGroupConfig(new GraphItemConfig
@@ -193,7 +192,7 @@ public sealed class GraphLayoutStore(string path)
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         string temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(all, TelemetryJsonContext.Indented.GraphGroups));
         File.Move(temporary, path, overwrite: true);
     }
 

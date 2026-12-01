@@ -332,7 +332,7 @@ public sealed partial class SfGuidesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var root = await _rpc.CallAsync("get_guide", new { path }, ct);
+            var root = await _rpc.CallAsync("get_guide", new Dictionary<string, object?> { ["path"] = path }, ct);
             string content = SfJsonHelpers.GetString(root, "content");
             OpenPath = SfJsonHelpers.GetString(root, "path", path);
             _savedText = content;
@@ -374,7 +374,7 @@ public sealed partial class SfGuidesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _rpc.CallAsync("put_guide", new { path = OpenPath, content = EditorText }, ct);
+            await _rpc.CallAsync("put_guide", new Dictionary<string, object?> { ["path"] = OpenPath, ["content"] = EditorText }, ct);
             _savedText = EditorText;
             IsDirty = false;
             ErrorMessage = null;
@@ -493,7 +493,7 @@ public sealed partial class SfGuidesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _rpc.CallAsync("delete_tip", new { id }, ct);
+            await _rpc.CallAsync("delete_tip", new Dictionary<string, object?> { ["id"] = id }, ct);
             ErrorMessage = null;
             await LoadTipsAsync(ct);
         }

@@ -68,7 +68,7 @@ public sealed class LexiconService : ILexiconService
                 using var stream = AssetLoader.Open(uri);
                 using var reader = new StreamReader(stream);
                 var json = reader.ReadToEnd();
-                var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                var parsed = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.StringMap);
                 if (parsed != null)
                 {
                     _cachedPacks[packName] = new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
@@ -112,7 +112,7 @@ public sealed class LexiconService : ILexiconService
             json = File.ReadAllText(jsonOrFilePath);
         }
 
-        var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+        var parsed = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.StringMap);
         if (parsed == null)
         {
             throw new InvalidOperationException($"Invalid lexicon JSON for pack: {packName}");

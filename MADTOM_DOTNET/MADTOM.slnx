@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/MADTOM.Studio/MADTOM.Studio.csproj" />
+    <Project Path="src/Host/MADTOM.Studio/MADTOM.Studio.AndroidHost.csproj" />
     <Project Path="src/Host/MADTOM.Studio.Android/MADTOM.Studio.Android.csproj" />
   </Folder>
   <Folder Name="/src/Plugins/" />
@@ -52,6 +53,7 @@
     <Project Path="src/Plugins/VideoFeedCenter/MADTOM.Feed.Engine/MADTOM.Feed.Engine.csproj" />
     <Project Path="src/Plugins/VideoFeedCenter/MADTOM.Feed.Daemon/MADTOM.Feed.Daemon.csproj" />
     <Project Path="src/Plugins/VideoFeedCenter/MADTOM.Plugins.VideoFeedCenter/MADTOM.Plugins.VideoFeedCenter.csproj" />
+    <Project Path="src/Plugins/VideoFeedCenter/MADTOM.Plugins.VideoFeedCenter/MADTOM.Plugins.VideoFeedCenter.AndroidHost.csproj" />
     <Project Path="src/Plugins/VideoFeedCenter/MADTOM.Plugins.VideoFeedCenter.App/MADTOM.Plugins.VideoFeedCenter.App.csproj" />
   </Folder>
   <Folder Name="/src/Plugins/IPCam/">

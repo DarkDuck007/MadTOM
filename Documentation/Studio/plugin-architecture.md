@@ -37,6 +37,8 @@ MADTOM Studio is designed as a modular host application. The core studio shell p
 
 Specific features (such as distributed telemetry, media transcoding, video feed aggregation, camera streaming, or network diagnostics) live entirely within separate, decoupled plugin assemblies.
 
+Studio references and registers bundled modules explicitly. Native AOT includes those modules at publish time, so adding a module requires rebuilding Studio. The external DLL loader is available in managed builds. Use compiled Avalonia bindings and source-generated JSON serialization for plugins that ship with Native AOT Studio.
+
 ```mermaid
 graph TD
     subgraph Host Application
@@ -270,7 +272,7 @@ In `MADTOM.Plugins.NetworkTools.csproj`:
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

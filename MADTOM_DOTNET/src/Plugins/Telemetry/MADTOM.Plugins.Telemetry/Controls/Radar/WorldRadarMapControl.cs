@@ -14,7 +14,7 @@ namespace MadTOM.Controls.Radar;
 
 public sealed class WorldRadarMapControl : Control
 {
-    private sealed class CountryData
+    internal sealed class CountryData
     {
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
@@ -177,7 +177,7 @@ public sealed class WorldRadarMapControl : Control
                 using var stream = AssetLoader.Open(uri);
                 using var reader = new StreamReader(stream);
                 var json = reader.ReadToEnd();
-                var parsed = JsonSerializer.Deserialize<List<CountryData>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                var parsed = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.Countries);
                 if (parsed != null)
                 {
                     foreach (var c in parsed)

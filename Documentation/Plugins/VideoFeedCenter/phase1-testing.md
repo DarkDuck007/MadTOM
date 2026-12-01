@@ -9,7 +9,7 @@
 
 ## Automated Linux checks
 
-Run from the repository root with .NET 10 and FFmpeg installed. Tests need permission to open loopback TCP and UDP sockets.
+Run from the repository root with .NET 11 and FFmpeg installed. Tests need permission to open loopback TCP and UDP sockets.
 
 ```bash
 dotnet test MADTOM_DOTNET/MadTOM.Tests/Plugins/IPCam/MADTOM.Plugins.IPCam.Tests.csproj -m:1
@@ -37,7 +37,7 @@ Build with the .NET Android SDK and Android SDK installed:
 dotnet build MADTOM_DOTNET/src/Plugins/IPCam/MADTOM.Plugins.IPCam.Android -m:1
 ```
 
-Install the signed debug APK from `bin/Debug/net10.0-android/`. Keep the app visible for phase 1. Grant camera permission, choose a camera, and confirm the TextureView preview. Paste the Linux hub's pairing URI, then tap **Connect and stream**. Confirm the same camera appears locally and in the hub. Disconnect before switching cameras. Test permission denial, reconnect, and activity closure on a physical device.
+Install the signed debug APK from `bin/Debug/net11.0-android/`. Keep the app visible for phase 1. Grant camera permission, choose a camera, and confirm the TextureView preview. Paste the Linux hub's pairing URI, then tap **Connect and stream**. Confirm the same camera appears locally and in the hub. Disconnect before switching cameras. Test permission denial, reconnect, and activity closure on a physical device.
 
 The activity owns a single camera engine shared by preview and streaming. It no longer starts a second camera engine in a foreground service. Background streaming is outside this phase's validation scope.
 

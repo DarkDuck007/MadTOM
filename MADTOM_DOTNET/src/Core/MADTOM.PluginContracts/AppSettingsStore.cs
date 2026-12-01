@@ -72,12 +72,6 @@ public static class AppSettingsStore
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MADTOM", "settings.json");
 
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
-
     public static AppSettings Load(string? customPath = null)
     {
         string path = customPath ?? DefaultPath;
@@ -96,7 +90,7 @@ public static class AppSettingsStore
                     return new AppSettings();
                 }
 
-                var settings = JsonSerializer.Deserialize<AppSettings>(json, _jsonOptions);
+                var settings = JsonSerializer.Deserialize(json, ContractsJsonContext.SettingsFile.Settings);
                 if (settings != null)
                 {
                     if (settings.IsConsoleSidebarCollapsed && settings.ConsoleSidebarState == StudioSidebarState.Expanded)
@@ -136,7 +130,7 @@ public static class AppSettingsStore
                 }
 
                 string tmpPath = path + ".tmp";
-                string json = JsonSerializer.Serialize(settings, _jsonOptions);
+                string json = JsonSerializer.Serialize(settings, ContractsJsonContext.SettingsFile.Settings);
                 File.WriteAllText(tmpPath, json);
 
                 if (File.Exists(path))

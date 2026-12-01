@@ -30,7 +30,7 @@ public sealed class SfSettingsStore
         try
         {
             settings = File.Exists(SettingsPath)
-                ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) ?? new Settings()
+                ? JsonSerializer.Deserialize(File.ReadAllText(SettingsPath), SlideForgeJsonContext.Default.Settings) ?? new Settings()
                 : new Settings();
         }
         catch
@@ -56,7 +56,7 @@ public sealed class SfSettingsStore
             Directory.CreateDirectory(dir);
 
         string tmp = $"{SettingsPath}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, SlideForgeJsonContext.Indented.Settings));
         File.Move(tmp, SettingsPath, overwrite: true);
     }
 

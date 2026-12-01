@@ -209,8 +209,7 @@ public sealed class GraphPresetStore(string? customPath = null)
             string json = File.ReadAllText(_path).Trim();
             if (string.IsNullOrEmpty(json)) return presets;
 
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            var userPresets = JsonSerializer.Deserialize<List<GraphPreset>>(json, options);
+            var userPresets = JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.GraphPresets);
             if (userPresets != null)
             {
                 foreach (var up in userPresets)
@@ -251,7 +250,7 @@ public sealed class GraphPresetStore(string? customPath = null)
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         string temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(existingPresets, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(existingPresets, TelemetryJsonContext.Indented.GraphPresets));
         File.Move(temporary, _path, overwrite: true);
     }
 
@@ -267,7 +266,7 @@ public sealed class GraphPresetStore(string? customPath = null)
             var directory = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             string temporary = _path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(existingPresets, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(existingPresets, TelemetryJsonContext.Indented.GraphPresets));
             File.Move(temporary, _path, overwrite: true);
             return true;
         }
@@ -283,8 +282,7 @@ public sealed class GraphPresetStore(string? customPath = null)
             string json = File.ReadAllText(_path).Trim();
             if (string.IsNullOrEmpty(json)) return new List<GraphPreset>();
 
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            return JsonSerializer.Deserialize<List<GraphPreset>>(json, options) ?? new List<GraphPreset>();
+            return JsonSerializer.Deserialize(json, TelemetryJsonContext.CaseInsensitive.GraphPresets) ?? new List<GraphPreset>();
         }
         catch
         {

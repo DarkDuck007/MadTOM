@@ -37,7 +37,7 @@ This guide covers the **MADTOM Studio** desktop host shell, dynamic layout scali
 
 ## Desktop UI Shell Overview
 
-MADTOM Studio is a high-performance cross-platform desktop application written in **C# / .NET 10** using **Avalonia UI**. It acts as the extensible host shell for modular MADTOM plugins.
+MADTOM Studio is a high-performance cross-platform desktop application written in **C# / .NET 11** using **Avalonia UI**. It acts as the extensible host shell for modular MADTOM plugins.
 
 ### Executable & Launching
 

@@ -56,7 +56,7 @@ public sealed class NodeVisualSettingsStore
                 if (File.Exists(_filePath))
                 {
                     var json = File.ReadAllText(_filePath);
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                    var dict = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.StringMap);
                     if (dict != null)
                     {
                         _nodeVisuals.Clear();
@@ -88,7 +88,7 @@ public sealed class NodeVisualSettingsStore
             }
 
             var dict = _nodeVisuals.ToDictionary(k => k.Key, v => v.Value.ToString(), StringComparer.OrdinalIgnoreCase);
-            var json = JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(dict, TelemetryJsonContext.Indented.StringMap);
             var tmp = _filePath + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, _filePath, true);

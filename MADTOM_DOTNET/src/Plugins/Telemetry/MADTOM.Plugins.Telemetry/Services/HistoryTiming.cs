@@ -22,7 +22,7 @@ public sealed class HistoryTiming : IDisposable
         {
             await foreach (var entry in channel.Reader.ReadAllAsync())
             {
-                try { Console.Error.WriteLine("[history-timing] " + JsonSerializer.Serialize(entry)); }
+                try { Console.Error.WriteLine("[history-timing] " + JsonSerializer.Serialize(entry, TelemetryJsonContext.Default.HistoryEntry)); }
                 catch { /* Diagnostics must never fail a graph request. */ }
             }
         });

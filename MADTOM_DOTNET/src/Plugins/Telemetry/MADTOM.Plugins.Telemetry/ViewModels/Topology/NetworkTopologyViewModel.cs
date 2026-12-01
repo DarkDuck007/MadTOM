@@ -786,11 +786,11 @@ public partial class NetworkTopologyViewModel : ViewModelBase
             if (File.Exists(_layoutStoragePath))
             {
                 var existingJson = File.ReadAllText(_layoutStoragePath);
-                root = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, PointD>>>(existingJson) ?? root;
+                root = JsonSerializer.Deserialize(existingJson, TelemetryJsonContext.Default.Topology) ?? root;
             }
 
             root[_currentNodeId] = dict;
-            File.WriteAllText(_layoutStoragePath, JsonSerializer.Serialize(root, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(_layoutStoragePath, JsonSerializer.Serialize(root, TelemetryJsonContext.Indented.Topology));
         }
         catch
         {
@@ -805,7 +805,7 @@ public partial class NetworkTopologyViewModel : ViewModelBase
             if (File.Exists(_layoutStoragePath))
             {
                 var json = File.ReadAllText(_layoutStoragePath);
-                var root = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, PointD>>>(json);
+                var root = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.Topology);
                 if (root != null && root.TryGetValue(nodeId, out var coords))
                 {
                     return coords;

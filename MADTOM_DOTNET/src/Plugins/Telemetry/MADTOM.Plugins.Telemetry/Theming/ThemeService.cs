@@ -142,17 +142,6 @@ public sealed class ThemeService : IThemeService, IDisposable
         bool foundAny = false;
         try
         {
-            try
-            {
-                System.Reflection.Assembly.Load("MADTOM.Studio");
-            }
-            catch { }
-            try
-            {
-                System.Reflection.Assembly.Load("MADTOM.Console");
-            }
-            catch { }
-
             var baseUris = new[]
             {
                 new Uri("avares://MADTOM.Studio/Assets/Themes/"),
@@ -163,7 +152,9 @@ public sealed class ThemeService : IThemeService, IDisposable
 
             foreach (var baseUri in baseUris)
             {
-                var assets = AssetLoader.GetAssets(baseUri, null);
+                IEnumerable<Uri> assets;
+                try { assets = AssetLoader.GetAssets(baseUri, null); }
+                catch { continue; }
                 if (assets != null)
                 {
                     foreach (var assetUri in assets)

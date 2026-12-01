@@ -102,7 +102,7 @@ public sealed class AndroidCameraCaptureEngine : ICameraCaptureEngine
                 }
 
                 (float Min, float Max, float Step) zoomLimits = (1.0f, 10.0f, 0.1f);
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+                if (OperatingSystem.IsAndroidVersionAtLeast(30))
                 {
                     var zoomRange = (global::Android.Util.Range?)chars.Get(CameraCharacteristics.ControlZoomRatioRange);
                     if (zoomRange != null)
@@ -254,7 +254,7 @@ public sealed class AndroidCameraCaptureEngine : ICameraCaptureEngine
         {
             try
             {
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+                if (OperatingSystem.IsAndroidVersionAtLeast(30))
                 {
                     _previewRequestBuilder.Set(CaptureRequest.ControlZoomRatio, new Java.Lang.Float(stepped));
                 }
@@ -376,7 +376,7 @@ public sealed class AndroidCameraCaptureEngine : ICameraCaptureEngine
                 _previewRequestBuilder.AddTarget(s);
             }
 
-            if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
             {
                 _previewRequestBuilder.Set(CaptureRequest.ControlZoomRatio, new Java.Lang.Float(_zoomRatio));
             }

@@ -148,7 +148,6 @@ public static class UiPerformanceDiagnostics
     public static bool Enabled { get; } = Environment.GetEnvironmentVariable("MADTOM_UI_TIMING") == "1" || Environment.GetEnvironmentVariable("MADTOM_DEEPDIVE_TIMING") == "1";
     private static readonly Lazy<State> Instance = new(() => new State());
     public static Func<(long LiveBytes, long StoredBytes, long LivePoints, long StoredPoints, int SeriesCount, int LiveBlocks, int StoredBlocks)>? CacheStatsProvider { get; set; }
-    public static void Write(object record) => Instance.Value.Write(record);
     public static void Observe(HistoryTiming.Entry entry)
     {
         if (!Enabled) return;
@@ -175,6 +174,14 @@ public static class UiPerformanceDiagnostics
                 _thread == Environment.CurrentManagedThreadId ? GC.GetAllocatedBytesForCurrentThread() - _bytes : 0);
         }
     }
+    internal sealed record Interval(
+        string Kind, DateTime Utc, double Seconds, Dictionary<string, UiTimingWindow.Stats> Metrics,
+        long AllocatedBytes, int[] GcCollections, long ManagedHeapBytes, long WorkingSetBytes,
+        bool DispatcherProbePending, long DroppedRecords, long LiveBytes, long StoredBytes,
+        long LivePoints, long StoredPoints, int SeriesCount, int LiveBlocks, int StoredBlocks);
+
+    public static void Write(DeepDiveTransitionTracker.TransitionRecord record) => Instance.Value.Write(record);
+
     private sealed class State
     {
         public readonly UiTimingWindow Window = new();
@@ -193,7 +200,17 @@ public static class UiPerformanceDiagnostics
                 _ = Task.Run(async () =>
                 {
                     await foreach (var record in _output.Reader.ReadAllAsync())
-                        try { Console.Error.WriteLine("[ui-performance] " + JsonSerializer.Serialize(record)); }
+                        try
+                        {
+                            var json = record switch
+                            {
+                                Interval interval => JsonSerializer.Serialize(interval, TelemetryJsonContext.Default.UiInterval),
+                                UiRefreshSummaryCollector.Summary summary => JsonSerializer.Serialize(summary, TelemetryJsonContext.Default.UiRefresh),
+                                DeepDiveTransitionTracker.TransitionRecord transition => JsonSerializer.Serialize(transition, TelemetryJsonContext.Default.Transition),
+                                _ => throw new InvalidOperationException("Unknown UI diagnostic record type.")
+                            };
+                            Console.Error.WriteLine("[ui-performance] " + json);
+                        }
                         catch { Interlocked.Increment(ref _dropped); }
                 });
                 _timer = new Timer(Tick, null, 250, 250);
@@ -224,13 +241,13 @@ public static class UiPerformanceDiagnostics
                 for (int i = 0; i < 3; i++) _collections[i] += collections[i];
                 using var process = Process.GetCurrentProcess();
                 var cacheStats = CacheStatsProvider?.Invoke();
-                Write(new { Kind = "interval", Utc = DateTime.UtcNow, Seconds = seconds,
-                    Metrics = Window.Drain(), AllocatedBytes = allocated - _allocated,
-                    GcCollections = collections, ManagedHeapBytes = GC.GetTotalMemory(false), WorkingSetBytes = process.WorkingSet64,
-                    DispatcherProbePending = Volatile.Read(ref _pending) != 0, DroppedRecords = Interlocked.Read(ref _dropped),
-                    LiveBytes = cacheStats?.LiveBytes ?? 0, StoredBytes = cacheStats?.StoredBytes ?? 0,
-                    LivePoints = cacheStats?.LivePoints ?? 0, StoredPoints = cacheStats?.StoredPoints ?? 0,
-                    SeriesCount = cacheStats?.SeriesCount ?? 0, LiveBlocks = cacheStats?.LiveBlocks ?? 0, StoredBlocks = cacheStats?.StoredBlocks ?? 0 });
+                Write(new Interval(
+                    "interval", DateTime.UtcNow, seconds, Window.Drain(), allocated - _allocated,
+                    collections, GC.GetTotalMemory(false), process.WorkingSet64,
+                    Volatile.Read(ref _pending) != 0, Interlocked.Read(ref _dropped),
+                    cacheStats?.LiveBytes ?? 0, cacheStats?.StoredBytes ?? 0,
+                    cacheStats?.LivePoints ?? 0, cacheStats?.StoredPoints ?? 0,
+                    cacheStats?.SeriesCount ?? 0, cacheStats?.LiveBlocks ?? 0, cacheStats?.StoredBlocks ?? 0));
                 _allocated = allocated;
             }
             catch { Interlocked.Increment(ref _dropped); }

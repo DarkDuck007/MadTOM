@@ -255,7 +255,7 @@ public sealed class NoxNodeManager : IAsyncDisposable
             {
                 string rawJson = File.ReadAllText(_storePath);
                 bool hasLogModeField = rawJson.Contains("\"LogMode\"", StringComparison.OrdinalIgnoreCase);
-                var list = JsonSerializer.Deserialize<List<NoxNodeModel>>(rawJson);
+                var list = JsonSerializer.Deserialize(rawJson, NoxJsonContext.Default.Nodes);
                 if (list != null)
                 {
                     foreach (var n in list)
@@ -294,7 +294,7 @@ public sealed class NoxNodeManager : IAsyncDisposable
             var dir = Path.GetDirectoryName(_storePath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var list = new List<NoxNodeModel>(_nodes.Values);
-            File.WriteAllText(_storePath, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(_storePath, JsonSerializer.Serialize(list, NoxJsonContext.Indented.Nodes));
         }
         catch { }
     }

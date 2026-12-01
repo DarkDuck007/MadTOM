@@ -131,6 +131,7 @@ echo ""
 # 3. Compile C# / .NET Solution (MADTOM_DOTNET)
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${CYAN}[2/2] Compiling .NET Solution (MADTOM_DOTNET)...${NC}"
+cd "$DOTNET_DIR"
 dotnet build "$DOTNET_DIR/MADTOM.sln" -c "$CONFIG" --nologo -v minimal
 
 echo -e "${GREEN}✓ .NET solution compiled successfully (${CONFIG}).${NC}"
@@ -164,6 +165,7 @@ if [[ "$RUN_TESTS" == true ]]; then
     echo -e "${BOLD}${CYAN}[Tests] Running .NET test suite...${NC}"
 
     declare -A TEST_PROJECTS
+    TEST_PROJECTS["core"]="$DOTNET_DIR/MadTOM.Tests/Core/MADTOM.Core.Tests.csproj"
     TEST_PROJECTS["studio"]="$DOTNET_DIR/MadTOM.Tests/Studio/MadTOM.Studio.Tests.csproj"
     TEST_PROJECTS["console"]="$DOTNET_DIR/MadTOM.Tests/Studio/MadTOM.Studio.Tests.csproj"
     TEST_PROJECTS["telemetry"]="$DOTNET_DIR/MadTOM.Tests/Plugins/Telemetry/MADTOM.Plugins.Telemetry.Tests.csproj"
@@ -187,9 +189,7 @@ if [[ "$RUN_TESTS" == true ]]; then
             exit 1
         fi
     else
-        for tp in "${TEST_PROJECTS[@]}"; do
-            dotnet test "$tp" -c "$CONFIG" --nologo -v minimal
-        done
+        dotnet test "$DOTNET_DIR/MADTOM.sln" -c "$CONFIG" --nologo -v minimal
         echo -e "${GREEN}✓ All decoupled .NET tests passed.${NC}"
     fi
     echo ""

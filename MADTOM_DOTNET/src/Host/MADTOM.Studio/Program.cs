@@ -3,6 +3,7 @@ using System.IO;
 using Avalonia;
 using Avalonia.LinuxFramebuffer;
 using MADTOM.PluginContracts;
+using MADTOM.Console.Hosting;
 
 namespace MADTOM.Console;
 
@@ -62,6 +63,11 @@ internal sealed class Program
             {
                 BuildDesktopApp()
                     .StartWithClassicDesktopLifetime(args);
+                return 0;
+            }
+            catch (OperationCanceledException) when (AppShutdownCoordinator.ExitRequested)
+            {
+                // Desktop platform callbacks can report cancellation after plugin cleanup completes.
                 return 0;
             }
             catch (Exception ex)

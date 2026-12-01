@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Grpc.Core;
@@ -27,12 +26,6 @@ public sealed class SfRpc
 {
     private readonly SlideForgeControlService.SlideForgeControlServiceClient _client;
     private readonly string _nodeId;
-
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-    };
 
     private static readonly HashSet<string> AllowlistedMethods = new(StringComparer.Ordinal)
     {
@@ -86,6 +79,28 @@ public sealed class SfRpc
         _nodeId = nodeId ?? string.Empty;
     }
 
+    private static string SerializePayload(object? payload)
+    {
+        if (payload is null)
+            return "{}";
+
+        if (payload is Dictionary<string, object?> fields)
+            return JsonSerializer.Serialize(fields, SlideForgeJsonContext.Default.RpcPayload);
+
+#if MADTOM_NATIVE_AOT
+        throw new ArgumentException("Native AOT RPC payloads must be dictionaries with JSON values.", nameof(payload));
+#else
+        return JsonSerializer.Serialize(payload, ManagedPayloadOptions);
+#endif
+    }
+
+#if !MADTOM_NATIVE_AOT
+    private static readonly JsonSerializerOptions ManagedPayloadOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+#endif
+
     public async Task<JsonElement> CallAsync(
         string method,
         object? payload = null,
@@ -96,7 +111,7 @@ public sealed class SfRpc
             throw new SfRpcException("method_not_allowed");
 
         int effectiveTimeout = timeoutMs <= 0 ? 30000 : Math.Clamp(timeoutMs, 1, 120000);
-        string payloadJson = payload is null ? "{}" : JsonSerializer.Serialize(payload, SerializerOptions);
+        string payloadJson = SerializePayload(payload);
 
         var request = new SfCallRequest
         {

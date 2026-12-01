@@ -18,7 +18,7 @@ public sealed class GraphPerformanceSettings
         _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MADTOM", "performance.json");
         try
         {
-            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_path));
+            var settings = JsonSerializer.Deserialize(File.ReadAllText(_path), TelemetryJsonContext.Default.GraphPerformance);
             double value = settings?.GraphPointsPerPixel ?? 1;
             double history = settings?.HistoryPointsPerPixel ?? 3;
             if (IsValidHistory(history)) HistoryPointsPerPixel = history;
@@ -39,7 +39,7 @@ public sealed class GraphPerformanceSettings
         if (!IsValidHistory(history)) throw new ArgumentOutOfRangeException(nameof(history));
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(new Settings { GraphPointsPerPixel = value, HistoryPointsPerPixel = history }));
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(new Settings { GraphPointsPerPixel = value, HistoryPointsPerPixel = history }, TelemetryJsonContext.Default.GraphPerformance));
         File.Move(_path + ".tmp", _path, true);
         PointsPerPixel = value;
         HistoryPointsPerPixel = history;

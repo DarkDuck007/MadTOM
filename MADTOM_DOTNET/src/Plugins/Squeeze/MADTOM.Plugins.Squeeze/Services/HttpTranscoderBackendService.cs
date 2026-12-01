@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using SQUEEZE.Models;
@@ -303,13 +304,14 @@ public class HttpTranscoderBackendService : ITranscoderBackendService, IDisposab
         using var source = File.OpenRead(filePath);
         if (source.Length == 0) throw new InvalidOperationException("The selected file is empty.");
         using var req = CreateRequest(HttpMethod.Post, $"{_baseUrl}/api/v1/jobs");
-        req.Content = new StringContent(JsonSerializer.Serialize(new
+        var payload = new JsonObject
         {
-            filename = Path.GetFileName(filePath),
-            file_size = source.Length,
-            preset_key = options == null ? presetKey : "",
-            spec = options == null ? new Dictionary<string, object>() : BuildSpec(options)
-        }), Encoding.UTF8, "application/json");
+            ["filename"] = Path.GetFileName(filePath),
+            ["file_size"] = source.Length,
+            ["preset_key"] = options == null ? presetKey : "",
+            ["spec"] = options == null ? new JsonObject() : BuildSpec(options)
+        };
+        req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
         using var resp = await SendControlAsync(req);
         await EnsureSuccessAsync(resp);
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
@@ -364,7 +366,7 @@ public class HttpTranscoderBackendService : ITranscoderBackendService, IDisposab
         }
     }
 
-    private static Dictionary<string, object> BuildSpec(TranscodePreset p)
+    private static JsonObject BuildSpec(TranscodePreset p)
     {
         var heights = new[] { 1080, 720, 480 };
         int height = p.Height;
@@ -373,7 +375,7 @@ public class HttpTranscoderBackendService : ITranscoderBackendService, IDisposab
             height = heights.FirstOrDefault(h => p.ResolutionLimit.StartsWith($"{h}p", StringComparison.Ordinal));
         var speeds = new[] { "ultrafast", "superfast", "veryfast", "faster", "medium", "slow", "slower", "veryslow", "veryslow" };
         string speed = p.EncoderPreset ?? (p.Codec is "libx264" or "libx265" ? speeds[Math.Clamp(p.SpeedIndex, 0, 8)] : "");
-        return new Dictionary<string, object>
+        return new JsonObject
         {
             ["video_codec"] = p.Codec,
             ["crf"] = (int)Math.Round(p.Crf),

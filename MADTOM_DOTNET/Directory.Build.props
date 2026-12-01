@@ -1,10 +1,14 @@
 <Project>
   <PropertyGroup>
-    <MSBuildEnableWorkloadResolver Condition="'$(TargetFramework)' != 'net10.0-android'">false</MSBuildEnableWorkloadResolver>
     <UsedAvaloniaProducts></UsedAvaloniaProducts>
     <AvaloniaVersion>12.1.1</AvaloniaVersion>
     <AvaloniaStatsTaskEnabled>false</AvaloniaStatsTaskEnabled>
     <EnableAvaloniaStatsTask>false</EnableAvaloniaStatsTask>
   </PropertyGroup>
-</Project>
 
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.AndroidHost'))">
+    <BaseIntermediateOutputPath Condition="'$(ArtifactsPath)' == ''">obj/android/</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(ArtifactsPath)' == ''">bin/android/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

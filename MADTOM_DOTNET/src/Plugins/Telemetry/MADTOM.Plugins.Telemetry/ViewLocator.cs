@@ -2,6 +2,7 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using MadTOM.ViewModels;
+using MadTOM.Views;
 using MadTOM.Views.Fleet;
 using MadTOM.Views.HostDetail;
 using MadTOM.Views.Radar;
@@ -21,41 +22,10 @@ public class ViewLocator : IDataTemplate
             FleetViewModel vm => new FleetView { DataContext = vm },
             HostDetailViewModel vm => new HostDetailView { DataContext = vm },
             GlobalRadarViewModel vm => new GlobalRadarView { DataContext = vm },
-            _ => BuildViaReflection(param)
+            HeaderViewModel vm => new HeaderView { DataContext = vm },
+            SidebarViewModel vm => new SidebarView { DataContext = vm },
+            _ => new TextBlock { Text = "View Not Found: " + param.GetType().Name.Replace("ViewModel", "View", StringComparison.Ordinal) }
         };
-    }
-
-    private static Control? BuildViaReflection(object param)
-    {
-        var vmType = param.GetType();
-        var vmFullName = vmType.FullName!;
-        var candidateName = vmFullName.Replace("ViewModel", "View", StringComparison.Ordinal);
-
-        var assembly = typeof(ViewLocator).Assembly;
-        var type = assembly.GetType(candidateName);
-        if (type != null)
-        {
-            return (Control)Activator.CreateInstance(type)!;
-        }
-
-        string typeName = vmType.Name.Replace("ViewModel", "View", StringComparison.Ordinal);
-        string[] searchNamespaces = [
-            $"MadTOM.Views.{typeName}",
-            $"MadTOM.Views.Fleet.{typeName}",
-            $"MadTOM.Views.HostDetail.{typeName}",
-            $"MadTOM.Views.Radar.{typeName}"
-        ];
-
-        foreach (var fullCandidate in searchNamespaces)
-        {
-            type = assembly.GetType(fullCandidate);
-            if (type != null)
-            {
-                return (Control)Activator.CreateInstance(type)!;
-            }
-        }
-
-        return new TextBlock { Text = "View Not Found: " + typeName };
     }
 
     public bool Match(object? data)

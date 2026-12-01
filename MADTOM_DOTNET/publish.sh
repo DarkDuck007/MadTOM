@@ -35,6 +35,7 @@ TARGET_RID="$DEFAULT_RID"
 PROJECT_SEL="all" # all, console, telemetry-app
 CONFIG="Release"
 SINGLE_FILE=true
+AOT=false
 CLEAN=false
 
 usage() {
@@ -70,6 +71,7 @@ ${BOLD}Options:${NC}
                               - all             (all runnable projects, default)
 
   -c, --config CONFIG         Build configuration: Release | Debug (default: Release)
+  --aot                       Publish Native AOT executables to publish/aot/
   --single-file               Package into self-contained single-file executable (default)
   --no-single-file            Publish as loose directory of assemblies & native libraries
   --clean                     Remove previous publish artifacts before building
@@ -105,6 +107,10 @@ while [[ $# -gt 0 ]]; do
             CONFIG="$2"
             shift 2
             ;;
+        --aot)
+            AOT=true
+            shift
+            ;;
         --single-file)
             SINGLE_FILE=true
             shift
@@ -126,6 +132,17 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ "$AOT" == true ]]; then
+    if [[ "$SINGLE_FILE" == false ]]; then
+        echo "Error: --aot cannot be combined with --no-single-file." >&2
+        exit 1
+    fi
+    PUBLISH_BASE="$PUBLISH_BASE/aot"
+fi
+
+# Resolve the SDK pin even when invoked from the repository root or another directory.
+cd "$SCRIPT_DIR"
 
 # Verify dotnet CLI
 if ! command -v dotnet >/dev/null 2>&1; then
@@ -215,6 +232,7 @@ echo -e "${BOLD}${CYAN}=========================================================
 echo -e "  Configuration   : ${BOLD}${CONFIG}${NC}"
 echo -e "  Target RIDs     : ${BOLD}${RIDS[*]}${NC}"
 echo -e "  Projects        : ${BOLD}${!SELECTED_PROJECTS[*]}${NC}"
+echo -e "  Native AOT      : ${BOLD}${AOT}${NC}"
 echo -e "  Single File     : ${BOLD}${SINGLE_FILE}${NC}"
 echo -e "  Base Output Dir : ${BOLD}${PUBLISH_BASE}/{OS_arch}${NC}"
 echo -e "${BOLD}${CYAN}================================================================${NC}"
@@ -223,7 +241,11 @@ echo ""
 # Clean if requested
 if [ "$CLEAN" = true ]; then
     echo -e "${YELLOW}Cleaning publish directory: $PUBLISH_BASE ...${NC}"
-    rm -rf "$PUBLISH_BASE"
+    if [[ "$AOT" == true ]]; then
+        rm -rf "$PUBLISH_BASE"
+    elif [[ -d "$PUBLISH_BASE" ]]; then
+        find "$PUBLISH_BASE" -mindepth 1 -maxdepth 1 ! -name aot -exec rm -rf -- {} +
+    fi
     echo ""
 fi
 
@@ -231,21 +253,26 @@ fi
 COMMON_FLAGS=(
     "-c" "$CONFIG"
     "--self-contained" "true"
-    "-p:IncludeNativeLibrariesForSelfExtract=true"
     "-p:DebugType=none"
     "-p:DebugSymbols=false"
     "--nologo"
     "-v" "minimal"
 )
 
-if [ "$SINGLE_FILE" = true ]; then
-    COMMON_FLAGS+=("-p:PublishSingleFile=true")
+if [[ "$AOT" == true ]]; then
+    COMMON_FLAGS+=("-p:PublishAot=true" "-p:ILLinkTreatWarningsAsErrors=true" "-p:IlcTreatWarningsAsErrors=true")
+elif [[ "$SINGLE_FILE" == true ]]; then
+    COMMON_FLAGS+=("-p:PublishSingleFile=true" "-p:IncludeNativeLibrariesForSelfExtract=true")
 fi
 
 TOTAL_START=$(date +%s)
 SUCCESS_COUNT=0
 
 for rid in "${RIDS[@]}"; do
+    RID_FLAGS=(-r "$rid")
+    if [[ "$AOT" == true ]]; then
+        RID_FLAGS+=(--artifacts-path "$SCRIPT_DIR/obj/publish-aot/$rid")
+    fi
     ARCH_OUTPUT_DIR="$PUBLISH_BASE/$rid"
     echo -e "${BOLD}${GREEN}==> Target Architecture: ${rid}${NC}"
     echo -e "    Destination: ${ARCH_OUTPUT_DIR}"
@@ -259,7 +286,7 @@ for rid in "${RIDS[@]}"; do
 
         dotnet publish "$proj_file" \
             "${COMMON_FLAGS[@]}" \
-            "-r" "$rid" \
+            "${RID_FLAGS[@]}" \
             "-o" "$PROJ_OUTPUT"
 
         # Make the main executable runnable
@@ -270,7 +297,7 @@ for rid in "${RIDS[@]}"; do
         fi
 
         # Also copy direct convenience binary to {OS_arch}/ if single project
-        if [ "${#SELECTED_PROJECTS[@]}" -eq 1 ] && [ -f "$PROJ_OUTPUT/$proj_name" ]; then
+        if [[ "$AOT" == false && "${#SELECTED_PROJECTS[@]}" -eq 1 ]] && [ -f "$PROJ_OUTPUT/$proj_name" ]; then
             cp -f "$PROJ_OUTPUT/$proj_name" "$ARCH_OUTPUT_DIR/$proj_name" 2>/dev/null || true
         fi
 

@@ -538,7 +538,7 @@ public partial class SettingsViewModel : ViewModelBase
             if (File.Exists(SettingsFilePath))
             {
                 var json = File.ReadAllText(SettingsFilePath);
-                var settings = JsonSerializer.Deserialize<ServerConnectionSettings>(json);
+                var settings = JsonSerializer.Deserialize(json, SqueezeJsonContext.Default.Connection);
                 if (settings != null)
                 {
                     ServerUrl = settings.ServerUrl;
@@ -595,7 +595,7 @@ public partial class SettingsViewModel : ViewModelBase
                 AutoConnectPriorityList = AutoConnectPriorityList.Select(i => i.ToModel()).ToList()
             };
 
-            var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(settings, SqueezeJsonContext.Indented.Connection);
             File.WriteAllText(SettingsFilePath, json);
         }
         catch

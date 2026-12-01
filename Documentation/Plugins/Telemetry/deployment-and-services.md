@@ -139,6 +139,8 @@ servers:
 
 ## Systemd Service Management
 
+To deploy a Native AOT build of Studio, copy the contents of its published application directory to `/opt/madtom` together. The existing Studio unit launches `/opt/madtom/MADTOM.Studio` in DRM/KMS mode. See the [Linux publishing instructions](../../cli-and-scripts.md#2-publishsh--net-self-contained-linux-publishing) for output paths and target prerequisites.
+
 Example unit files are maintained in `MADTOM_GOLANG/systemd/`.
 
 ### 1. `madtom-daemon.service`

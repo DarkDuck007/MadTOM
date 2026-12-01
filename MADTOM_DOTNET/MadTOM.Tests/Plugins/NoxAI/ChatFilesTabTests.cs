@@ -24,65 +24,11 @@ public class ChatFilesTabTests
 
     private static bool _initialized;
 
-    private static string _diag = "";
     private static void EnsureAvaloniaInitialized()
     {
         if (_initialized) return;
         _initialized = true;
-        try
-        {
-            string[] nativeCandidates = new[]
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/runtimes/linux-x64/native/libSkiaSharp.so"),
-                Path.Combine(AppContext.BaseDirectory, "runtimes/linux-x64/native/libSkiaSharp.so")
-            };
-            string nativePath = "";
-            foreach (var np in nativeCandidates)
-            {
-                if (File.Exists(np))
-                {
-                    nativePath = Path.GetFullPath(np);
-                    break;
-                }
-            }
-
-            string[] candidates = new[]
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "Avalonia.Skia.dll")
-            };
-            foreach (var path in candidates)
-            {
-                if (File.Exists(path))
-                {
-                    var asm = System.Reflection.Assembly.LoadFrom(Path.GetFullPath(path));
-                    var skiaSharpAsm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "SkiaSharp")
-                        ?? System.Reflection.Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "SkiaSharp.dll"));
-
-                    if (skiaSharpAsm != null && !string.IsNullOrEmpty(nativePath))
-                    {
-                        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(skiaSharpAsm, (name, a, p) =>
-                        {
-                            if (name.Contains("SkiaSharp"))
-                            {
-                                return System.Runtime.InteropServices.NativeLibrary.Load(nativePath);
-                            }
-                            return IntPtr.Zero;
-                        });
-                    }
-
-                    var skiaPlatform = asm.GetType("Avalonia.Skia.SkiaPlatform");
-                    skiaPlatform?.GetMethod("Initialize", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, Type.EmptyTypes, null)?.Invoke(null, null);
-                    break;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _diag += "EX:" + ex.ToString() + "; ";
-        }
+        Avalonia.Skia.SkiaPlatform.Initialize();
     }
     private sealed class Client : NoxChatControlService.NoxChatControlServiceClient
     {

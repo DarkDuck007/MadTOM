@@ -37,7 +37,7 @@ public sealed class IPCamConfig
             if (File.Exists(path))
             {
                 var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<IPCamConfig>(json) ?? new IPCamConfig();
+                return JsonSerializer.Deserialize(json, IPCamJsonContext.Default.Config) ?? new IPCamConfig();
             }
         }
         catch { }
@@ -51,7 +51,7 @@ public sealed class IPCamConfig
         {
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(this, IPCamJsonContext.Indented.Config);
             File.WriteAllText(path, json);
         }
         catch { }

@@ -611,12 +611,12 @@ public sealed partial class SfSandboxViewModel : ObservableObject
         try
         {
             string targetPath = string.IsNullOrWhiteSpace(FilesPath) ? "/data" : FilesPath.Trim();
-            var root = await _rpc.CallAsync("sandbox_list_files", new
+            var root = await _rpc.CallAsync("sandbox_list_files", new Dictionary<string, object?>
             {
-                chat_id = SelectedVm.ChatId,
-                path = targetPath,
-                depth = 2,
-                refresh = true,
+                ["chat_id"] = SelectedVm.ChatId,
+                ["path"] = targetPath,
+                ["depth"] = 2,
+                ["refresh"] = true,
             }, ct, timeoutMs: 30000);
 
             string? prevPath = SelectedFile?.Path;
@@ -703,10 +703,10 @@ public sealed partial class SfSandboxViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var root = await _rpc.CallAsync("sandbox_read_text", new
+            var root = await _rpc.CallAsync("sandbox_read_text", new Dictionary<string, object?>
             {
-                chat_id = SelectedVm.ChatId,
-                path = target.Path,
+                ["chat_id"] = SelectedVm.ChatId,
+                ["path"] = target.Path,
             }, ct, timeoutMs: 30000);
 
             PreviewImage = null;
@@ -772,11 +772,11 @@ public sealed partial class SfSandboxViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var root = await _rpc.CallAsync("sandbox_preview", new
+            var root = await _rpc.CallAsync("sandbox_preview", new Dictionary<string, object?>
             {
-                chat_id = SelectedVm.ChatId,
-                path = target.Path,
-                page,
+                ["chat_id"] = SelectedVm.ChatId,
+                ["path"] = target.Path,
+                ["page"] = page,
             }, ct, timeoutMs: 30000);
 
             string b64 = SfJsonHelpers.GetString(root, "png_b64");

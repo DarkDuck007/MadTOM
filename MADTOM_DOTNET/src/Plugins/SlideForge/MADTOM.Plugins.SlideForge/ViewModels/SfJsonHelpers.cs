@@ -34,13 +34,6 @@ public static class SfJsonHelpers
         "docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "xlsx", "xls", "ods"
     };
 
-    public static readonly JsonSerializerOptions PrettyOptions = new()
-    {
-        WriteIndented = true,
-        // Keep non-ASCII (Persian etc.) readable instead of \uXXXX escapes; this output is display-only.
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     public static string? GetStringOrNull(JsonElement obj, string prop)
     {
         if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(prop, out var el))
@@ -148,7 +141,7 @@ public static class SfJsonHelpers
     {
         if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
             return "{}";
-        return JsonSerializer.Serialize(element, PrettyOptions);
+        return JsonSerializer.Serialize(element, SlideForgeJsonContext.Display.JsonElement);
     }
 
     public static string FormatBytes(long bytes)
@@ -238,63 +231,7 @@ public static class SfJsonHelpers
     private static void EnsureAvaloniaSkiaInitialized()
     {
         if (_avaloniaSkiaInitialized || Application.Current != null) return;
+        Avalonia.Skia.SkiaPlatform.Initialize();
         _avaloniaSkiaInitialized = true;
-        try
-        {
-            string[] nativeCandidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/runtimes/linux-x64/native/libSkiaSharp.so"),
-                Path.Combine(AppContext.BaseDirectory, "runtimes/linux-x64/native/libSkiaSharp.so")
-            };
-            string nativePath = string.Empty;
-            foreach (var np in nativeCandidates)
-            {
-                if (File.Exists(np))
-                {
-                    nativePath = Path.GetFullPath(np);
-                    break;
-                }
-            }
-
-            string[] candidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "../../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "../../../../src/Host/MADTOM.Studio/bin/Debug/net10.0/Avalonia.Skia.dll"),
-                Path.Combine(AppContext.BaseDirectory, "Avalonia.Skia.dll")
-            };
-            foreach (var path in candidates)
-            {
-                if (File.Exists(path))
-                {
-                    var asm = System.Reflection.Assembly.LoadFrom(Path.GetFullPath(path));
-                    var skiaSharpAsm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "SkiaSharp")
-                        ?? System.Reflection.Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "SkiaSharp.dll"));
-
-                    if (skiaSharpAsm != null && !string.IsNullOrEmpty(nativePath))
-                    {
-                        try
-                        {
-                            System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(skiaSharpAsm, (name, _, _) =>
-                                name.Contains("SkiaSharp")
-                                    ? System.Runtime.InteropServices.NativeLibrary.Load(nativePath)
-                                    : IntPtr.Zero);
-                        }
-                        catch
-                        {
-                            // Resolver may already be registered
-                        }
-                    }
-
-                    var skiaPlatform = asm.GetType("Avalonia.Skia.SkiaPlatform");
-                    skiaPlatform?.GetMethod("Initialize", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, Type.EmptyTypes, null)?.Invoke(null, null);
-                    break;
-                }
-            }
-        }
-        catch
-        {
-            // Ignore in headless environments without Skia binaries
-        }
     }
 }

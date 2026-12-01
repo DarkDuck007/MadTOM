@@ -66,6 +66,8 @@ Comprehensive guides, manuals, and technical deep-dives are organized into modul
 ## Quick Start
 
 ### 1. Build All Projects Locally
+
+Install the .NET 11 SDK and the Go toolchain before building.
 ```bash
 # Build Go backend daemons and compile .NET solution
 ./build.sh
@@ -82,8 +84,11 @@ Comprehensive guides, manuals, and technical deep-dives are organized into modul
 
 # Or cross-publish for ARM64 Linux (Raspberry Pi 4/5, AWS Graviton)
 ./publish.sh --arch arm64
+
+# Publish Native AOT Studio to MADTOM_DOTNET/publish/aot/linux-x64/
+./publish.sh --aot -p studio -a linux-x64
 ```
-*See [.NET Publishing Guide](Documentation/cli-and-scripts.md#2-publishsh--net-self-contained-linux-publishing) for RID aliases and project filters.*
+*See [.NET Publishing Guide](Documentation/cli-and-scripts.md#2-publishsh--net-self-contained-linux-publishing) for prerequisites, Android builds, RID aliases, and project filters.*
 
 For UI baselines, launch with `MADTOM_UI_TIMING=1` and summarize the captured stderr log with `python3 tools/Telemetry/summarize_ui_performance.py ui-performance.log`. See [capture instructions and metric definitions](Documentation/Plugins/Telemetry/ui-and-visualization.md#ui-performance-baselining).
 

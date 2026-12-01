@@ -1,3 +1,4 @@
+using MADTOM.PluginContracts;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,11 +8,6 @@ namespace MadTOM.Theming;
 
 public static class ThemeParser
 {
-    private static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     public static ThemePaletteModel? Parse(string content, string? fallbackName = null)
     {
         if (string.IsNullOrWhiteSpace(content)) return null;
@@ -24,7 +20,7 @@ public static class ThemeParser
         {
             try
             {
-                model = JsonSerializer.Deserialize<ThemePaletteModel>(trimmed, JsonOpts);
+                model = JsonSerializer.Deserialize(trimmed, ContractsJsonContext.CaseInsensitive.Palette);
             }
             catch (JsonException)
             {

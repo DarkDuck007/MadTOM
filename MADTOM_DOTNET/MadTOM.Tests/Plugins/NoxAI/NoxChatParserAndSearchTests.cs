@@ -671,6 +671,56 @@ public class NoxChatParserAndSearchTests
         Assert.Equal("<react to=\"103\">", botEntries[2].Header);
     }
 
+    [Fact]
+    public void FormatJsonForDisplay_PreservesValidJson_WithNestedEscapesAndControlChars()
+    {
+        // Tool call arguments often contain double-escaped \\uXXXX (e.g. Persian/markdown/PDF payloads)
+        // and control chars (\u001b). FormatJsonForDisplay must keep the formatted JSON valid so
+        // NoxChatSessionParser parses structured turns instead of falling back to RAW REQUEST.
+        const string rawRequest =
+            "{\"model\":\"Gemini 4\",\"messages\":[" +
+            "{\"role\":\"user\",\"content\":\"[#100 Alice]: \\u0633\\u0644\\u0627\\u0645\"}," +
+            "{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"tc1\",\"type\":\"function\",\"function\":{\"name\":\"write_pdf\",\"arguments\":\"{\\\"text\\\": \\\"\\\\u0627\\\\u0644\\\\u0641\\\\u0022\\\\u000a\\\", \\\"ansi\\\": \\\"\\u001b[31mred\\\"}\"}}]}" +
+            "]}";
+
+        string formatted = RawLogsApiTabViewModel.FormatJsonForDisplay(rawRequest);
+        Assert.Contains("سلام", formatted);
+
+        var item = new RawApiCallItemModel
+        {
+            CallId = "call_tool_unicode",
+            Caller = "stream_step",
+            Model = "Gemini 4",
+            RequestJson = formatted
+        };
+
+        var turns = NoxChatSessionParser.Parse(item);
+        Assert.DoesNotContain(turns, t => t.HeaderTitle.StartsWith("RAW REQUEST", StringComparison.Ordinal));
+        Assert.Equal(2, turns.Count);
+        Assert.Equal("user", turns[0].Role);
+        Assert.Equal("bot", turns[1].Role);
+        Assert.Single(turns[1].ToolCalls);
+        Assert.Equal("write_pdf", turns[1].ToolCalls[0].Name);
+    }
+
+    [Fact]
+    public void NoxChatSessionParser_MalformedJsonFallback_DoesNotExplodeIntoChatEntries()
+    {
+        const string truncatedJson = "{\n  \"model\": \"Gemini 4\",\n  \"messages\": [\n    {\n      \"role\": \"user\"";
+        var item = new RawApiCallItemModel
+        {
+            CallId = "call_truncated",
+            Caller = "stream_step",
+            RequestJson = truncatedJson
+        };
+
+        var turns = NoxChatSessionParser.Parse(item);
+        var rawTurn = Assert.Single(turns);
+        Assert.StartsWith("RAW REQUEST", rawTurn.HeaderTitle);
+        Assert.Empty(rawTurn.ChatEntries);
+        Assert.Equal(truncatedJson, rawTurn.Text);
+    }
+
     private sealed class PagedMemoriesAndProfilesClient : NoxChatControlService.NoxChatControlServiceClient
     {
         private static AsyncUnaryCall<T> Call<T>(Task<T> task) => new(task, Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });

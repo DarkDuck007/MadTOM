@@ -9,7 +9,6 @@
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <application android:label="MADTOM Studio"
                android:theme="@style/MyTheme.NoActionBar"
-               android:name=".MainApplication"
                android:allowBackup="true"
                android:supportsRtl="true"
                android:usesCleartextTraffic="true">

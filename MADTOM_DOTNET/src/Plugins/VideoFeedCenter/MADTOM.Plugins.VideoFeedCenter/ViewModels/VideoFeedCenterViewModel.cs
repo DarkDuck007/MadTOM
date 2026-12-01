@@ -11,9 +11,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
 using Grpc.Net.Client;
+#if !MADTOM_ANDROID_STUDIO
 using MADTOM.Feed.Engine;
+#endif
 using MADTOM.Identity;
-using MADTOM.Ipc;
 using MADTOM.PluginContracts;
 using MADTOM.Protocol.Video.V1;
 using QRCoder;
@@ -25,7 +26,9 @@ public sealed partial class VideoFeedCenterViewModel : ObservableObject, IAsyncD
     private readonly IPluginHostContext _hostContext;
     private GrpcChannel? _channel;
     private VideoFeedService.VideoFeedServiceClient? _client;
+#if !MADTOM_ANDROID_STUDIO
     private FeedEngineHost? _embeddedEngine;
+#endif
 
     private CancellationTokenSource _cts = new();
     private Task? _feedWatchTask;
@@ -82,6 +85,13 @@ public sealed partial class VideoFeedCenterViewModel : ObservableObject, IAsyncD
 
     public Task InitializeAsync(CancellationToken ct = default) => _initialization ??= InitializeCoreAsync(ct);
 
+#if MADTOM_ANDROID_STUDIO
+    private Task InitializeCoreAsync(CancellationToken ct)
+    {
+        ServerStatus = "The video ingest server runs on desktop Studio or madtom-feedd.";
+        return Task.CompletedTask;
+    }
+#else
     private async Task InitializeCoreAsync(CancellationToken ct)
     {
         try
@@ -99,6 +109,8 @@ public sealed partial class VideoFeedCenterViewModel : ObservableObject, IAsyncD
             ServerStatus = $"Video server failed: {ex.Message}";
         }
     }
+
+#endif
 
     private async Task LoadFeedsAsync(CancellationToken ct)
     {
@@ -389,10 +401,12 @@ public sealed partial class VideoFeedCenterViewModel : ObservableObject, IAsyncD
             _channel.Dispose();
         }
 
+#if !MADTOM_ANDROID_STUDIO
         if (_embeddedEngine != null)
         {
             await _embeddedEngine.DisposeAsync();
         }
+#endif
 
         _cts.Dispose();
         _previewCts?.Dispose();

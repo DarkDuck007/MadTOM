@@ -1,8 +1,6 @@
 using System;
 using System.IO;
 using System.Net;
-using System.Runtime.InteropServices;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -57,48 +55,34 @@ public sealed class FeedEngineHost : IAsyncDisposable
     public async Task StartAsync(int tcpPort = 7443, CancellationToken ct = default)
     {
         if (_host != null) return;
-        var builder = Host.CreateDefaultBuilder();
-        builder.ConfigureWebHostDefaults(webBuilder =>
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseKestrelHttpsConfiguration();
+        builder.WebHost.ConfigureKestrel(options =>
         {
-            webBuilder.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2);
+            options.Listen(IPAddress.Any, tcpPort, listen =>
             {
-                options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2);
-
-                // Endpoint 2: TCP (HTTP/2 for mTLS / control from devices)
-                options.Listen(IPAddress.Any, tcpPort, listenOptions =>
+                listen.Protocols = HttpProtocols.Http2;
+                listen.UseHttps(https =>
                 {
-                    listenOptions.Protocols = HttpProtocols.Http2;
-                    listenOptions.UseHttps(httpsOptions =>
-                    {
-                        httpsOptions.ServerCertificate = _hubCertificate.Certificate;
-                        httpsOptions.ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.AllowCertificate;
-                        httpsOptions.AllowAnyClientCertificate();
-                    });
-                });
-            });
-
-            webBuilder.ConfigureServices(services =>
-            {
-                services.AddGrpc();
-                services.AddSingleton(_feedManager);
-                services.AddSingleton(_pairingServer);
-                services.AddSingleton(_feedIpcService);
-                services.AddSingleton(_sourceControlService);
-            });
-
-            webBuilder.Configure(app =>
-            {
-                app.UseRouting();
-                app.UseEndpoints(endpoints =>
-                {
-                    endpoints.MapGrpcService<VideoFeedIpcService>();
-                    endpoints.MapGrpcService<VideoSourceControlService>();
-                    endpoints.MapGrpcService<PairingServer>();
+                    https.ServerCertificate = _hubCertificate.Certificate;
+                    https.ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.AllowCertificate;
+                    https.AllowAnyClientCertificate();
                 });
             });
         });
 
-        _host = builder.Build();
+        builder.Services.AddGrpc();
+        builder.Services.AddSingleton(_feedManager);
+        builder.Services.AddSingleton(_pairingServer);
+        builder.Services.AddSingleton(_feedIpcService);
+        builder.Services.AddSingleton(_sourceControlService);
+
+        var app = builder.Build();
+        app.MapGrpcService<VideoFeedIpcService>();
+        app.MapGrpcService<VideoSourceControlService>();
+        app.MapGrpcService<PairingServer>();
+        _host = app;
         await _host.StartAsync(ct);
 
         var server = _host.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>();

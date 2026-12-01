@@ -67,10 +67,7 @@ public sealed class TrustStore : ITrustProvider
         try
         {
             var json = File.ReadAllText(_storePath);
-            var list = JsonSerializer.Deserialize<List<TrustEntry>>(json, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
+            var list = JsonSerializer.Deserialize(json, IdentityJsonContext.Wire.TrustEntries);
 
             if (list != null)
             {
@@ -89,11 +86,7 @@ public sealed class TrustStore : ITrustProvider
         try
         {
             var list = _entries.Values.ToList();
-            var json = JsonSerializer.Serialize(list, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-            });
+            var json = JsonSerializer.Serialize(list, IdentityJsonContext.Wire.TrustEntries);
 
             var tmp = _storePath + ".tmp";
             await File.WriteAllTextAsync(tmp, json);

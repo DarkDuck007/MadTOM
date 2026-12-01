@@ -36,19 +36,12 @@ public sealed class AssetManifest
 
     public string ToJson()
     {
-        return JsonSerializer.Serialize(this, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        return JsonSerializer.Serialize(this, MediaJsonContext.Wire.Manifest);
     }
 
     public static AssetManifest? FromJson(string json)
     {
-        return JsonSerializer.Deserialize<AssetManifest>(json, new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        });
+        return JsonSerializer.Deserialize(json, MediaJsonContext.Wire.Manifest);
     }
 
     public async Task WriteSidecarAsync(string directory)

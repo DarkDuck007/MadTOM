@@ -71,11 +71,11 @@ public partial class App : Application
                         await _pluginManager.DisposeAsync();
                     }
                 },
-                () =>
+                () => Dispatcher.UIThread.Post(() =>
                 {
                     mainWindow.CloseForReal();
                     desktop.Shutdown();
-                });
+                }));
 
             desktop.Exit += async (_, _) =>
             {

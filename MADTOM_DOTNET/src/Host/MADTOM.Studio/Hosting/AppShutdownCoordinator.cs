@@ -12,6 +12,9 @@ namespace MADTOM.Console.Hosting;
 public static class AppShutdownCoordinator
 {
     private static int _isShuttingDown;
+    private static int _exitRequested;
+
+    internal static bool ExitRequested => Volatile.Read(ref _exitRequested) != 0;
     private static Func<Task>? _asyncCleanup;
     private static Action? _lifetimeExit;
     private static IDisposable? _sigtermRegistration;
@@ -26,6 +29,10 @@ public static class AppShutdownCoordinator
         {
             ShutdownAsync().GetAwaiter().GetResult();
         };
+
+        // Android activities have no terminal signal handlers.
+        if (OperatingSystem.IsAndroid())
+            return;
 
         global::System.Console.CancelKeyPress += (_, e) =>
         {
@@ -79,6 +86,7 @@ public static class AppShutdownCoordinator
             _sigtermRegistration?.Dispose();
             _sigintRegistration?.Dispose();
 
+            Volatile.Write(ref _exitRequested, 1);
             if (_lifetimeExit != null)
             {
                 _lifetimeExit();

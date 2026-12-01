@@ -2,6 +2,12 @@
   <PropertyGroup>
     <UsedAvaloniaProducts></UsedAvaloniaProducts>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' Or '$(MadtomAotAnalysis)' == 'true'">
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <DefineConstants>$(DefineConstants);MADTOM_NATIVE_AOT</DefineConstants>
+  </PropertyGroup>
+
   <!-- Override the failing stats task with a no-op target -->
   <Target Name="AvaloniaStatsTask" BeforeTargets="CoreCompile" />
 </Project>

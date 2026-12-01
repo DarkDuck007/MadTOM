@@ -20,7 +20,7 @@ public sealed class NoxCacheSettingsStore
         Settings settings;
         try
         {
-            settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_path)) ?? new();
+            settings = JsonSerializer.Deserialize(File.ReadAllText(_path), NoxJsonContext.Default.CacheSettings) ?? new();
         }
         catch
         {
@@ -58,7 +58,7 @@ public sealed class NoxCacheSettingsStore
 
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(settings, NoxJsonContext.Indented.CacheSettings));
         File.Move(_path + ".tmp", _path, true);
     }
 

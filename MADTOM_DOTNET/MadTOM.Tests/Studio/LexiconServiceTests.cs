@@ -1,3 +1,4 @@
+using Avalonia.Data;
 using System.Collections.Generic;
 using MadTOM.Localization;
 using Xunit;
@@ -74,18 +75,27 @@ public class LexiconServiceTests
     }
 
     [Fact]
-    public void LocExtension_UpdatesTargetProperty_WhenLexiconChanges()
+    public void LocExtension_PublishesCurrentValueAndUpdates_WhenLexiconChanges()
     {
         var service = LexiconService.Instance;
         service.LoadLexicon("goose");
 
         var loc = new LocExtension("fleetTitle");
-        var obj = loc.ProvideValue(null!);
-        Assert.NotNull(obj);
-        var binding = Assert.IsType<Avalonia.Data.Binding>(obj);
+        Assert.IsAssignableFrom<BindingBase>(loc.ProvideValue(null!));
+        var translations = new List<string>();
+        using (loc.ObserveTranslation().Subscribe(new TranslationObserver(translations)))
+        {
+            service.LoadLexicon("standard");
+        }
 
-        Assert.Equal("[fleetTitle]", binding.Path);
-        Assert.Same(service, binding.Source);
-        Assert.Equal(Avalonia.Data.BindingMode.OneWay, binding.Mode);
+        service.LoadLexicon("feline");
+        Assert.Equal(new[] { "The Pond Overview 🪿", "Nodes" }, translations);
+    }
+
+    private sealed class TranslationObserver(List<string> translations) : IObserver<string>
+    {
+        public void OnNext(string value) => translations.Add(value);
+        public void OnCompleted() { }
+        public void OnError(Exception error) => throw error;
     }
 }

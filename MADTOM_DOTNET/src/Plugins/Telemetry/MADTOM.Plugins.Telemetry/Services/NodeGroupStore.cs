@@ -107,7 +107,7 @@ public sealed class NodeGroupStore
             {
                 if (!File.Exists(_filePath)) return;
                 string json = File.ReadAllText(_filePath);
-                var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                var map = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.StringMap);
                 if (map != null)
                 {
                     _nodeGroups = new Dictionary<string, string>(map, StringComparer.OrdinalIgnoreCase);
@@ -131,7 +131,7 @@ public sealed class NodeGroupStore
                 {
                     Directory.CreateDirectory(dir);
                 }
-                string json = JsonSerializer.Serialize(_nodeGroups, new JsonSerializerOptions { WriteIndented = true });
+                string json = JsonSerializer.Serialize(_nodeGroups, TelemetryJsonContext.Indented.StringMap);
                 File.WriteAllText(_filePath, json);
             }
             catch

@@ -726,10 +726,15 @@ public static class NoxChatSessionParser
                 BorderBrushHex = "#475569",
                 Text = callItem.RequestJson
             };
-            var rawEntries = ParseChatEntries(callItem.RequestJson, botPersonaName);
-            foreach (var e in rawEntries)
+            // Never split malformed/truncated JSON payloads into line-by-line chat bubbles.
+            var trimmedReq = callItem.RequestJson.AsSpan().TrimStart();
+            if (trimmedReq.IsEmpty || (trimmedReq[0] != '{' && trimmedReq[0] != '['))
             {
-                rawUserTurn.ChatEntries.Add(e);
+                var rawEntries = ParseChatEntries(callItem.RequestJson, botPersonaName);
+                foreach (var e in rawEntries)
+                {
+                    rawUserTurn.ChatEntries.Add(e);
+                }
             }
             turns.Insert(0, rawUserTurn);
         }

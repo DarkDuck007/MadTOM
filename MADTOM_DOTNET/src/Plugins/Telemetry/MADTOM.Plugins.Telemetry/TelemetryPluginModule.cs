@@ -92,7 +92,7 @@ public class TelemetryPluginModule : IPluginModule
                     using var stream = AssetLoader.Open(uri);
                     using var reader = new StreamReader(stream);
                     var json = reader.ReadToEnd();
-                    var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                    var parsed = JsonSerializer.Deserialize(json, TelemetryJsonContext.Default.StringMap);
                     if (parsed != null)
                     {
                         lexiconHost.RegisterLexicon(Id, pack, parsed);

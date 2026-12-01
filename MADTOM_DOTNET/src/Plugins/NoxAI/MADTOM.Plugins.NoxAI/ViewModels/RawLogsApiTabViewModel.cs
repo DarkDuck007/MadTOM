@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
@@ -712,34 +711,26 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         return item;
     }
 
-    private static readonly JsonSerializerOptions JsonDisplayOptions = new()
-    {
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
-
     private static readonly Regex UnicodeEscapeRegex = new(@"\\u([0-9a-fA-F]{4})", RegexOptions.Compiled);
     private static readonly Regex SurrogatePairRegex = new(@"\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})", RegexOptions.Compiled);
 
     public static string FormatJsonForDisplay(string? rawJson)
     {
         if (string.IsNullOrWhiteSpace(rawJson)) return string.Empty;
-        string result;
         try
         {
             using var doc = JsonDocument.Parse(rawJson);
-            result = JsonSerializer.Serialize(doc, JsonDisplayOptions);
+            // NoxJsonContext.Display uses UnsafeRelaxedJsonEscaping, which already emits printable
+            // Unicode (Persian, Arabic, CJK, emojis) unescaped while keeping JSON syntax valid
+            // (control chars, quotes, backslashes, and nested \\uXXXX inside tool arguments).
+            return JsonSerializer.Serialize(doc, NoxJsonContext.Display.JsonDocument);
         }
         catch
         {
-            result = rawJson;
+            return rawJson.Contains(@"\u", StringComparison.Ordinal)
+                ? TryUnescapeUnicode(rawJson)
+                : rawJson;
         }
-
-        if (result.Contains(@"\u", StringComparison.Ordinal))
-        {
-            result = TryUnescapeUnicode(result);
-        }
-        return result;
     }
 
     private static string TryUnescapeUnicode(string input)
@@ -747,18 +738,23 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         if (string.IsNullOrEmpty(input) || !input.Contains(@"\u", StringComparison.Ordinal)) return input;
         try
         {
-            // First decode surrogate pairs \uD8xx\uDCxx (emojis, etc.)
+            // First decode surrogate pairs \uD8xx\uDCxx (emojis, etc.), skipping escaped \\u sequences.
             string pass1 = SurrogatePairRegex.Replace(input, m =>
             {
+                if (HasOddPrecedingBackslashes(input, m.Index)) return m.Value;
                 int high = int.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.HexNumber);
                 int low = int.Parse(m.Groups[2].Value, System.Globalization.NumberStyles.HexNumber);
                 return char.ConvertFromUtf32(char.ConvertToUtf32((char)high, (char)low));
             });
 
-            // Then decode all remaining BMP \uXXXX characters (Persian, Arabic, CJK, etc.)
+            // Then decode remaining safe printable BMP \uXXXX characters, never unescaping
+            // control chars, quotes, backslashes, lone surrogates, or escaped \\u sequences.
             return UnicodeEscapeRegex.Replace(pass1, m =>
             {
+                if (HasOddPrecedingBackslashes(pass1, m.Index)) return m.Value;
                 int code = int.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.HexNumber);
+                if (code < 0x20 || code == '"' || code == '\\' || (code >= 0xD800 && code <= 0xDFFF))
+                    return m.Value;
                 return ((char)code).ToString();
             });
         }
@@ -766,6 +762,13 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         {
             return input;
         }
+    }
+
+    private static bool HasOddPrecedingBackslashes(string s, int index)
+    {
+        int count = 0;
+        for (int i = index - 1; i >= 0 && s[i] == '\\'; i--) count++;
+        return (count & 1) == 1;
     }
 
     private void AddOrUpdateApiCallsOnUi(IReadOnlyList<RawApiCallItemModel> items)

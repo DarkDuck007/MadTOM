@@ -1,3 +1,4 @@
+#if !MADTOM_NATIVE_AOT
 using System;
 using System.IO;
 using System.Reflection;
@@ -56,3 +57,4 @@ public sealed class PluginLoadContext : AssemblyLoadContext
     }
 }
 
+#endif

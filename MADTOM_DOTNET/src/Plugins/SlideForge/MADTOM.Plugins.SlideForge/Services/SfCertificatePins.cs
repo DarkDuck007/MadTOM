@@ -212,7 +212,7 @@ public sealed class SfCertificatePins
             try
             {
                 string raw = File.ReadAllText(_path);
-                var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(raw);
+                var loaded = JsonSerializer.Deserialize(raw, SlideForgeJsonContext.Default.StringMap);
                 if (loaded is null)
                 {
                     LoadError = "Pin file deserialized to null.";
@@ -245,7 +245,7 @@ public sealed class SfCertificatePins
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
-        string json = JsonSerializer.Serialize(_pins, new JsonSerializerOptions { WriteIndented = true });
+        string json = JsonSerializer.Serialize(_pins, SlideForgeJsonContext.Indented.StringMap);
         string tmp = $"{_path}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(tmp, json);
         File.Move(tmp, _path, overwrite: true);
