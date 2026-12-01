@@ -5377,17 +5377,19 @@ func (x *NoxActiveJobsRequest) GetNodeId() string {
 }
 
 type NoxJobProgressEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	JobType       string                 `protobuf:"bytes,2,opt,name=job_type,json=jobType,proto3" json:"job_type,omitempty"` // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "image_studio"
-	ChatId        int64                  `protobuf:"varint,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`       // "queued", "running", "completed", "failed", "cancelled", "interrupted"
-	Progress      float64                `protobuf:"fixed64,5,opt,name=progress,proto3" json:"progress,omitempty"` // 0.0 .. 1.0
-	Details       string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
-	ElapsedMs     int64                  `protobuf:"varint,7,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
-	Executor      string                 `protobuf:"bytes,8,opt,name=executor,proto3" json:"executor,omitempty"` // doc_studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	JobId            string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	JobType          string                 `protobuf:"bytes,2,opt,name=job_type,json=jobType,proto3" json:"job_type,omitempty"` // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "image_studio"
+	ChatId           int64                  `protobuf:"varint,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	Status           string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`       // "queued", "running", "completed", "failed", "cancelled", "interrupted", "resumable"
+	Progress         float64                `protobuf:"fixed64,5,opt,name=progress,proto3" json:"progress,omitempty"` // 0.0 .. 1.0
+	Details          string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
+	ElapsedMs        int64                  `protobuf:"varint,7,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
+	Executor         string                 `protobuf:"bytes,8,opt,name=executor,proto3" json:"executor,omitempty"` // doc_studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
+	Continues        int32                  `protobuf:"varint,9,opt,name=continues,proto3" json:"continues,omitempty"`
+	ResumeExpiresInS int64                  `protobuf:"varint,10,opt,name=resume_expires_in_s,json=resumeExpiresInS,proto3" json:"resume_expires_in_s,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NoxJobProgressEvent) Reset() {
@@ -5476,6 +5478,20 @@ func (x *NoxJobProgressEvent) GetExecutor() string {
 	return ""
 }
 
+func (x *NoxJobProgressEvent) GetContinues() int32 {
+	if x != nil {
+		return x.Continues
+	}
+	return 0
+}
+
+func (x *NoxJobProgressEvent) GetResumeExpiresInS() int64 {
+	if x != nil {
+		return x.ResumeExpiresInS
+	}
+	return 0
+}
+
 type NoxDocGenSandboxSettings struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	KeepJobs         int32                  `protobuf:"varint,1,opt,name=keep_jobs,json=keepJobs,proto3" json:"keep_jobs,omitempty"`
@@ -5545,12 +5561,16 @@ func (x *NoxDocGenSandboxSettings) GetLockWaitS() int32 {
 }
 
 type NoxDocGenSettings struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Executor      string                    `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"` // configured doc_gen.executor: auto | vm | bwrap
-	CopyToSandbox bool                      `protobuf:"varint,2,opt,name=copy_to_sandbox,json=copyToSandbox,proto3" json:"copy_to_sandbox,omitempty"`
-	Sandbox       *NoxDocGenSandboxSettings `protobuf:"bytes,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState    `protogen:"open.v1"`
+	Executor             string                    `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"` // configured doc_gen.executor: auto | vm | bwrap
+	CopyToSandbox        bool                      `protobuf:"varint,2,opt,name=copy_to_sandbox,json=copyToSandbox,proto3" json:"copy_to_sandbox,omitempty"`
+	Sandbox              *NoxDocGenSandboxSettings `protobuf:"bytes,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	ReviewInlineSheets   int32                     `protobuf:"varint,4,opt,name=review_inline_sheets,json=reviewInlineSheets,proto3" json:"review_inline_sheets,omitempty"`
+	AutoContinueAttempts int32                     `protobuf:"varint,5,opt,name=auto_continue_attempts,json=autoContinueAttempts,proto3" json:"auto_continue_attempts,omitempty"`
+	MaxContinuesPerJob   int32                     `protobuf:"varint,6,opt,name=max_continues_per_job,json=maxContinuesPerJob,proto3" json:"max_continues_per_job,omitempty"`
+	ResumeTtlSeconds     int64                     `protobuf:"varint,7,opt,name=resume_ttl_seconds,json=resumeTtlSeconds,proto3" json:"resume_ttl_seconds,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *NoxDocGenSettings) Reset() {
@@ -5602,6 +5622,34 @@ func (x *NoxDocGenSettings) GetSandbox() *NoxDocGenSandboxSettings {
 		return x.Sandbox
 	}
 	return nil
+}
+
+func (x *NoxDocGenSettings) GetReviewInlineSheets() int32 {
+	if x != nil {
+		return x.ReviewInlineSheets
+	}
+	return 0
+}
+
+func (x *NoxDocGenSettings) GetAutoContinueAttempts() int32 {
+	if x != nil {
+		return x.AutoContinueAttempts
+	}
+	return 0
+}
+
+func (x *NoxDocGenSettings) GetMaxContinuesPerJob() int32 {
+	if x != nil {
+		return x.MaxContinuesPerJob
+	}
+	return 0
+}
+
+func (x *NoxDocGenSettings) GetResumeTtlSeconds() int64 {
+	if x != nil {
+		return x.ResumeTtlSeconds
+	}
+	return 0
 }
 
 type NoxActiveJobsResponse struct {
@@ -16137,7 +16185,7 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\"/\n" +
 	"\x14NoxActiveJobsRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xe9\x01\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xb6\x02\n" +
 	"\x13NoxJobProgressEvent\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x19\n" +
 	"\bjob_type\x18\x02 \x01(\tR\ajobType\x12\x17\n" +
@@ -16147,16 +16195,23 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\adetails\x18\x06 \x01(\tR\adetails\x12\x1d\n" +
 	"\n" +
 	"elapsed_ms\x18\a \x01(\x03R\telapsedMs\x12\x1a\n" +
-	"\bexecutor\x18\b \x01(\tR\bexecutor\"\xaa\x01\n" +
+	"\bexecutor\x18\b \x01(\tR\bexecutor\x12\x1c\n" +
+	"\tcontinues\x18\t \x01(\x05R\tcontinues\x12-\n" +
+	"\x13resume_expires_in_s\x18\n" +
+	" \x01(\x03R\x10resumeExpiresInS\"\xaa\x01\n" +
 	"\x18NoxDocGenSandboxSettings\x12\x1b\n" +
 	"\tkeep_jobs\x18\x01 \x01(\x05R\bkeepJobs\x12-\n" +
 	"\x13sync_max_file_bytes\x18\x02 \x01(\x03R\x10syncMaxFileBytes\x12\"\n" +
 	"\rexec_margin_s\x18\x03 \x01(\x05R\vexecMarginS\x12\x1e\n" +
-	"\vlock_wait_s\x18\x04 \x01(\x05R\tlockWaitS\"\x96\x01\n" +
+	"\vlock_wait_s\x18\x04 \x01(\x05R\tlockWaitS\"\xdf\x02\n" +
 	"\x11NoxDocGenSettings\x12\x1a\n" +
 	"\bexecutor\x18\x01 \x01(\tR\bexecutor\x12&\n" +
 	"\x0fcopy_to_sandbox\x18\x02 \x01(\bR\rcopyToSandbox\x12=\n" +
-	"\asandbox\x18\x03 \x01(\v2#.madtom.v1.NoxDocGenSandboxSettingsR\asandbox\"\xd5\x01\n" +
+	"\asandbox\x18\x03 \x01(\v2#.madtom.v1.NoxDocGenSandboxSettingsR\asandbox\x120\n" +
+	"\x14review_inline_sheets\x18\x04 \x01(\x05R\x12reviewInlineSheets\x124\n" +
+	"\x16auto_continue_attempts\x18\x05 \x01(\x05R\x14autoContinueAttempts\x121\n" +
+	"\x15max_continues_per_job\x18\x06 \x01(\x05R\x12maxContinuesPerJob\x12,\n" +
+	"\x12resume_ttl_seconds\x18\a \x01(\x03R\x10resumeTtlSeconds\"\xd5\x01\n" +
 	"\x15NoxActiveJobsResponse\x12!\n" +
 	"\fzstd_payload\x18d \x01(\fR\vzstdPayload\x12!\n" +
 	"\fdecoded_size\x18e \x01(\rR\vdecodedSize\x12?\n" +

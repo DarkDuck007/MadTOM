@@ -20,6 +20,16 @@ public sealed partial class ActiveJobItemModel : ObservableObject
     public string ElapsedFormatted { get; init; } = "0s";
     public long ChatId { get; init; }
     public string Executor { get; init; } = string.Empty;
+    public int Continues { get; init; }
+    public long ResumeExpiresInS { get; init; }
+
+    public bool IsResumable => Status == "resumable";
+
+    public string ResumeLabel => IsResumable
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"work kept {ResumeExpiresInS / 3600.0:0.#}h · {Continues} {(Continues == 1 ? "continue" : "continues")} used")
+        : string.Empty;
 
     public bool HasExecutor => !string.IsNullOrEmpty(Executor);
 
@@ -115,7 +125,9 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                 Details = job.Details,
                 ElapsedFormatted = $"{job.ElapsedMs / 1000}s",
                 ChatId = job.ChatId,
-                Executor = job.Executor ?? string.Empty
+                Executor = job.Executor ?? string.Empty,
+                Continues = job.Continues,
+                ResumeExpiresInS = job.ResumeExpiresInS
             };
             Jobs.Insert(0, item);
             if (wasSelected)
@@ -130,9 +142,15 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
 
         int running = Jobs.Count(j => j.Status == "running");
         int queued = Jobs.Count(j => j.Status == "queued");
-        JobsSummary = queued > 0
+        int resumable = Jobs.Count(j => j.IsResumable);
+        string summary = queued > 0
             ? $"{running} running, {queued} queued ({Jobs.Count} tracked)"
             : $"{running} running ({Jobs.Count} tracked)";
+        if (resumable > 0)
+        {
+            summary += $", {resumable} kept for continue";
+        }
+        JobsSummary = summary;
         UpdateExecutorCounts();
     }
 
@@ -161,7 +179,9 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                     Details = j.Details,
                     ElapsedFormatted = $"{j.ElapsedMs / 1000}s",
                     ChatId = j.ChatId,
-                    Executor = j.Executor ?? string.Empty
+                    Executor = j.Executor ?? string.Empty,
+                    Continues = j.Continues,
+                    ResumeExpiresInS = j.ResumeExpiresInS
                 });
             }
             if (!string.IsNullOrEmpty(prevSelectedId))
@@ -169,7 +189,11 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                 SelectedJob = Jobs.FirstOrDefault(j => j.JobId == prevSelectedId);
             }
 
-            JobsSummary = $"{Jobs.Count} active jobs";
+            int resumable = Jobs.Count(j => j.IsResumable);
+            int active = Jobs.Count - resumable;
+            JobsSummary = resumable > 0
+                ? $"{active} active jobs, {resumable} kept for continue"
+                : $"{active} active jobs";
             DocGenSummary = FormatDocGenSummary(res.DocGen);
             UpdateExecutorCounts();
         }
@@ -181,8 +205,8 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
 
     private void UpdateExecutorCounts()
     {
-        VmJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && j.Executor == "vm");
-        BwrapJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && j.Executor == "bwrap");
+        VmJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && !j.IsResumable && j.Executor == "vm");
+        BwrapJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && !j.IsResumable && j.Executor == "bwrap");
     }
 
     private static string FormatMb(long bytes) =>
@@ -198,6 +222,12 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
             summary += string.Create(
                 CultureInfo.InvariantCulture,
                 $" · keep {sb.KeepJobs} jobs · sync ≤ {FormatMb(sb.SyncMaxFileBytes)} · lock wait {sb.LockWaitS}s · exec margin {sb.ExecMarginS}s");
+        }
+        if (docGen.ResumeTtlSeconds > 0) // older backends don't report continue settings
+        {
+            summary += string.Create(
+                CultureInfo.InvariantCulture,
+                $" · inline review sheets {docGen.ReviewInlineSheets} · auto-continue {docGen.AutoContinueAttempts}× · max continues {docGen.MaxContinuesPerJob} · kept {docGen.ResumeTtlSeconds / 3600.0:0.#}h");
         }
         return summary;
     }

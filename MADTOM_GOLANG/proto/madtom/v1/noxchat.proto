@@ -733,11 +733,13 @@ message NoxJobProgressEvent {
   string job_id = 1;
   string job_type = 2;          // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "image_studio"
   int64 chat_id = 3;
-  string status = 4;            // "queued", "running", "completed", "failed", "cancelled", "interrupted"
+  string status = 4;            // "queued", "running", "completed", "failed", "cancelled", "interrupted", "resumable"
   double progress = 5;          // 0.0 .. 1.0
   string details = 6;
   int64 elapsed_ms = 7;
   string executor = 8;          // doc_studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
+  int32 continues = 9;
+  int64 resume_expires_in_s = 10;
 }
 
 message NoxDocGenSandboxSettings {
@@ -751,6 +753,10 @@ message NoxDocGenSettings {
   string executor = 1;          // configured doc_gen.executor: auto | vm | bwrap
   bool copy_to_sandbox = 2;
   NoxDocGenSandboxSettings sandbox = 3;
+  int32 review_inline_sheets = 4;
+  int32 auto_continue_attempts = 5;
+  int32 max_continues_per_job = 6;
+  int64 resume_ttl_seconds = 7;
 }
 
 message NoxActiveJobsResponse {

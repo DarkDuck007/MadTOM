@@ -132,6 +132,70 @@ public class ExecutorAndBudgetTests
         Assert.Equal("vm", vm.SelectedJob?.Executor);
     }
 
+    // ---------------------------------------------------------------- Continue (kept work)
+
+    [Theory]
+    [InlineData(21240, 0, "work kept 5.9h · 0 continues used")]
+    [InlineData(3600, 1, "work kept 1h · 1 continue used")]
+    [InlineData(5400, 2, "work kept 1.5h · 2 continues used")]
+    public void ResumableItemShowsKeptLabel(long expiresIn, int continues, string label)
+    {
+        var item = new ActiveJobItemModel { JobId = "D-1", Status = "resumable", ResumeExpiresInS = expiresIn, Continues = continues };
+        Assert.True(item.IsResumable);
+        Assert.Equal(label, item.ResumeLabel);
+    }
+
+    [Fact]
+    public void RunningItemHasNoKeptLabel()
+    {
+        var item = new ActiveJobItemModel { JobId = "D-1", Status = "running", Continues = 1, ResumeExpiresInS = 99 };
+        Assert.False(item.IsResumable);
+        Assert.Equal("", item.ResumeLabel);
+    }
+
+    [Fact]
+    public async Task RefreshCountsKeptJobsApartFromActiveOnes()
+    {
+        var client = new Client();
+        var running = Job("D-1", "vm");
+        running.Continues = 1;
+        var kept = Job("D-2", "vm", status: "resumable");
+        kept.ResumeExpiresInS = 21240;
+        client.Jobs.ActiveJobs.Add(running);
+        client.Jobs.ActiveJobs.Add(kept);
+        client.Jobs.DocGen = new NoxDocGenSettings
+        {
+            Executor = "auto", ReviewInlineSheets = 4, AutoContinueAttempts = 1, MaxContinuesPerJob = 3, ResumeTtlSeconds = 21600
+        };
+        await using var manager = Manager(client);
+        var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
+        await vm.RefreshJobs();
+
+        Assert.Equal("1 active jobs, 1 kept for continue", vm.JobsSummary);
+        Assert.Equal(1, vm.VmJobCount); // the kept job is not running anywhere
+        Assert.Equal(1, vm.Jobs.Single(j => j.JobId == "D-1").Continues);
+        Assert.Equal("work kept 5.9h · 0 continues used", vm.Jobs.Single(j => j.JobId == "D-2").ResumeLabel);
+        Assert.Equal("Doc Studio executor: auto · copy to /data/documents: off · inline review sheets 4 · auto-continue 1× · max continues 3 · kept 6h",
+            vm.DocGenSummary);
+    }
+
+    [Fact]
+    public async Task LiveEventsCountKeptJobs()
+    {
+        var client = new Client();
+        await using var manager = Manager(client);
+        var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
+        await vm.RefreshJobs();
+
+        vm.OnJobEventReceived(Job("D-1", "bwrap"));
+        var kept = Job("D-2", "bwrap", status: "resumable");
+        kept.ResumeExpiresInS = 7200;
+        vm.OnJobEventReceived(kept);
+        Assert.Equal(1, vm.BwrapJobCount);
+        Assert.Equal("1 running (2 tracked), 1 kept for continue", vm.JobsSummary);
+        Assert.Equal("work kept 2h · 0 continues used", vm.Jobs.Single(j => j.JobId == "D-2").ResumeLabel);
+    }
+
     [Fact]
     public async Task RefreshKeepsSelectionById()
     {

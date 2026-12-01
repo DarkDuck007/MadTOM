@@ -58,6 +58,16 @@
                                             ToolTip.Tip="{Binding ExecutorLocation}">
                                         <TextBlock Text="{Binding ExecutorBadge}" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                     </Border>
+                                    <Border Background="{DynamicResource WarningSubtleBrush}"
+                                            BorderBrush="{DynamicResource WarningBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="5,1"
+                                            HorizontalAlignment="Left"
+                                            IsVisible="{Binding IsResumable}"
+                                            ToolTip.Tip="{Binding ResumeLabel}">
+                                        <TextBlock Text="{Binding ResumeLabel}" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                     <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="1" Height="6"/>

@@ -147,18 +147,30 @@ func TestBudgetAndExecutorFieldsDecode(t *testing.T) {
 
 	// GetActiveJobs decodes the Python reply with encoding/json (server.go); mirror that exactly.
 	var jobs madtomv1.NoxActiveJobsResponse
-	payload := `{"active_jobs":[{"job_id":"D-1","job_type":"doc_studio","executor":"vm","chat_id":-5,"status":"running",
-		"progress":0.5,"details":"PDF \"x\" (vm) — rendering","elapsed_ms":1200}],
-		"doc_gen":{"executor":"auto","copy_to_sandbox":true,"sandbox":{"keep_jobs":5,"sync_max_file_bytes":52428800,"exec_margin_s":15,"lock_wait_s":60}}}`
+	payload := `{"active_jobs":[
+		{"job_id":"D-1","job_type":"doc_studio","executor":"vm","chat_id":-5,"status":"running",
+		 "progress":0.5,"details":"PDF \"x\" (vm) — rendering (continue 1/3)","elapsed_ms":1200,"continues":1},
+		{"job_id":"D-2","job_type":"doc_studio","executor":"vm","chat_id":-5,"status":"resumable",
+		 "progress":0.5,"details":"PDF \"Kept\" (vm) — failed, work kept 5.9h more for a continue (0/3 used): the studio turn timed out",
+		 "elapsed_ms":0,"continues":0,"resume_expires_in_s":21240}],
+		"doc_gen":{"executor":"auto","copy_to_sandbox":true,
+		 "sandbox":{"keep_jobs":5,"sync_max_file_bytes":52428800,"exec_margin_s":15,"lock_wait_s":60},
+		 "review_inline_sheets":4,"auto_continue_attempts":1,"max_continues_per_job":3,"resume_ttl_seconds":21600}}`
 	if err := json.Unmarshal([]byte(payload), &jobs); err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs.ActiveJobs) != 1 || jobs.ActiveJobs[0].Executor != "vm" || jobs.ActiveJobs[0].Progress != 0.5 {
-		t.Fatalf("job wrong: %+v", &jobs)
+	if len(jobs.ActiveJobs) != 2 || jobs.ActiveJobs[0].Executor != "vm" || jobs.ActiveJobs[0].Progress != 0.5 ||
+		jobs.ActiveJobs[0].Continues != 1 {
+		t.Fatalf("running job wrong: %+v", &jobs)
+	}
+	if r := jobs.ActiveJobs[1]; r.Status != "resumable" || r.Continues != 0 || r.ResumeExpiresInS != 21240 {
+		t.Fatalf("resumable job wrong: %+v", r)
 	}
 	dg := jobs.GetDocGen()
 	if dg.GetExecutor() != "auto" || !dg.GetCopyToSandbox() || dg.GetSandbox().GetKeepJobs() != 5 ||
-		dg.GetSandbox().GetSyncMaxFileBytes() != 52428800 || dg.GetSandbox().GetLockWaitS() != 60 {
+		dg.GetSandbox().GetSyncMaxFileBytes() != 52428800 || dg.GetSandbox().GetLockWaitS() != 60 ||
+		dg.GetReviewInlineSheets() != 4 || dg.GetAutoContinueAttempts() != 1 ||
+		dg.GetMaxContinuesPerJob() != 3 || dg.GetResumeTtlSeconds() != 21600 {
 		t.Fatalf("doc_gen wrong: %+v", dg)
 	}
 }
