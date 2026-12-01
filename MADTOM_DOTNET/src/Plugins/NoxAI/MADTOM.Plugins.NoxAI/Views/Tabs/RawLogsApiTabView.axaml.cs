@@ -2,6 +2,11 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
+using MADTOM.PluginContracts.Controls;
+using MADTOM.Plugins.NoxAI.Controls;
 using Avalonia.VisualTree;
 using MADTOM.Plugins.NoxAI.ViewModels;
 
@@ -10,6 +15,8 @@ namespace MADTOM.Plugins.NoxAI.Views.Tabs;
 public partial class RawLogsApiTabView : UserControl
 {
     private RawLogsApiTabViewModel? _currentVm;
+    private ChatVirtualizingPanel? _chatPanel;
+    private Avalonia.Media.Imaging.Bitmap? _popupBitmap;
 
     public RawLogsApiTabView()
     {
@@ -22,6 +29,8 @@ public partial class RawLogsApiTabView : UserControl
             }
         };
 
+        ImagePreviewModal.CloseCommand = new RelayCommand(CloseImagePreview);
+        ChatHistoryListBox.LayoutUpdated += OnChatLayoutUpdated;
         ChatHistoryListBox.TemplateApplied += OnChatHistoryListBoxTemplateApplied;
         ChatHistoryListBox.AddHandler(PointerWheelChangedEvent, OnChatPointerWheelChanged,
             Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -68,6 +77,7 @@ public partial class RawLogsApiTabView : UserControl
             _currentVm.LogNavigationRequested -= OnLogNavigationRequested;
             _currentVm.ChatHistoryReset -= OnChatHistoryReset;
             _currentVm.ChatOlderPrepending -= OnChatOlderPrepending;
+            _currentVm.ChatDetailsChanging -= CaptureChatAnchor;
         }
 
         if (DataContext is RawLogsApiTabViewModel vm)
@@ -77,6 +87,7 @@ public partial class RawLogsApiTabView : UserControl
             _currentVm.LogNavigationRequested += OnLogNavigationRequested;
             _currentVm.ChatHistoryReset += OnChatHistoryReset;
             _currentVm.ChatOlderPrepending += OnChatOlderPrepending;
+            _currentVm.ChatDetailsChanging += CaptureChatAnchor;
         }
         else
         {
@@ -90,41 +101,54 @@ public partial class RawLogsApiTabView : UserControl
     private bool _chatStickToBottom = true;
     private bool _chatScrollToEndQueued;
     private bool _isAdjustingChatScroll;
-    private double? _chatOlderAnchorExtent; // extent before older calls were prepended
-    private double _chatOlderAnchorOffset;  // offset before older calls were prepended
+    private object? _chatAnchorItem;
+    private double _chatAnchorInset;
 
     private void OnChatHistoryReset()
     {
         _chatStickToBottom = true;
-        _chatOlderAnchorExtent = null;
+        _chatAnchorItem = null;
         ChatJumpToNewest.IsVisible = false;
         ScrollChatToEnd();
     }
 
-    private void OnChatOlderPrepending()
+    private void OnChatOlderPrepending() => CaptureChatAnchor();
+
+    private void CaptureChatAnchor()
     {
-        _chatStickToBottom = false;
-        if (_chatHistoryScrollViewer is { } sv)
-        {
-            _chatOlderAnchorExtent = sv.Extent.Height;
-            _chatOlderAnchorOffset = sv.Offset.Y;
-        }
-        else
-        {
-            _chatOlderAnchorExtent = null;
-        }
+        if (_chatStickToBottom || _chatAnchorItem != null ||
+            _chatHistoryScrollViewer is not { } sv || _chatPanel == null) return;
+        _chatAnchorItem = _chatPanel.ItemAtOffset(sv.Offset.Y, out double top);
+        _chatAnchorInset = sv.Offset.Y - top;
     }
 
-    private void OnChatJumpToNewest(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => OnChatHistoryReset();
+    private void OnChatLayoutUpdated(object? sender, EventArgs e)
+    {
+        _chatPanel = ChatHistoryListBox.ItemsPanelRoot as ChatVirtualizingPanel;
+        if (_chatAnchorItem is { } anchor && _chatHistoryScrollViewer is { } sv)
+        {
+            _chatAnchorItem = null;
+            if (!_chatStickToBottom && _chatPanel?.TopOfItem(anchor) is double top)
+            {
+                _isAdjustingChatScroll = true;
+                try { sv.Offset = new Vector(sv.Offset.X, top + _chatAnchorInset); }
+                finally { _isAdjustingChatScroll = false; }
+            }
+        }
+        if (_chatPanel != null && ChatHistoryListBox.IsEffectivelyVisible && !_chatScrollToEndQueued)
+            _currentVm?.LoadRealizedChatCalls(_chatPanel.RealizedCallsNewestFirst());
+    }
+
+    private void OnChatJumpToNewest(object? sender, RoutedEventArgs e) => OnChatHistoryReset();
 
     private void OnChatPointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
     {
-        // Scrolling up with wheel/trackpad immediately disengages stick-to-bottom so layout/extent
-        // adjustments during scrolling can never snap the user back to the bottom.
-        if (e.Delta.Y > 0.01)
-        {
-            _chatStickToBottom = false;
-        }
+        if (e.Delta.Y <= 0.01) return;
+        _chatStickToBottom = false;
+        _chatAnchorItem = null;
+        // At the top, the wheel can have no offset delta, including when a page fits the viewport.
+        if (_chatHistoryScrollViewer is { Offset.Y: <= 1 } && _currentVm is { ChatHasOlder: true } vm)
+            Dispatcher.UIThread.Post(() => vm.LoadOlderChatHistory(), DispatcherPriority.Background);
     }
 
     private void ScrollChatToEnd()
@@ -167,63 +191,56 @@ public partial class RawLogsApiTabView : UserControl
         bool scrolledUp = e.OffsetDelta.Y < -0.5;
         bool scrolledDown = e.OffsetDelta.Y > 0.5;
 
-        if (_chatOlderAnchorExtent is double before && extentChanged)
+        bool layoutChanged = extentChanged || Math.Abs(e.ViewportDelta.Y) > 0.5;
+        if (layoutChanged)
         {
-            // Older calls were prepended above: shift synchronously by the added height so the view stays anchored.
-            _chatOlderAnchorExtent = null;
-            double targetY = Math.Max(0, _chatOlderAnchorOffset + (sv.Extent.Height - before));
-            _isAdjustingChatScroll = true;
-            try
-            {
-                sv.Offset = new Vector(sv.Offset.X, targetY);
-            }
-            finally
-            {
-                _isAdjustingChatScroll = false;
-            }
-            return;
+            if (_chatStickToBottom && !atBottom) ScrollChatToEnd();
         }
-
-        if (scrolledUp && !atBottom)
+        else if (_chatAnchorItem == null)
         {
-            // User scrolled upward away from the bottom (even if extent also changed while realizing
-            // items): always honor the upward scroll and never snap back to the bottom.
-            _chatStickToBottom = false;
-        }
-        else if (extentChanged)
-        {
-            // Layout expansion from visible payload batches or live arrivals: pin synchronously to
-            // bottom only when stick-to-bottom is active and the user did not scroll upward.
-            if (_chatStickToBottom && !atBottom && e.ExtentDelta.Y > 0.5)
-            {
-                _isAdjustingChatScroll = true;
-                try
-                {
-                    sv.Offset = new Vector(sv.Offset.X, maxOffset);
-                }
-                finally
-                {
-                    _isAdjustingChatScroll = false;
-                }
-                atBottom = true;
-            }
-        }
-        else
-        {
-            // Pure user scroll (extent did not change in this pass)
-            if (scrolledUp) _chatStickToBottom = atBottom;
-            else if (atBottom && (scrolledDown || maxOffset <= 1)) _chatStickToBottom = true;
+            if (scrolledUp && !atBottom) _chatStickToBottom = false;
+            else if (atBottom && scrolledDown) _chatStickToBottom = true;
         }
 
         ChatJumpToNewest.IsVisible = !_chatStickToBottom && !atBottom;
 
         // Near the top (on upward user scroll): extend the window upwards (one step at a time).
-        if (scrolledUp && !_chatStickToBottom && _chatOlderAnchorExtent == null &&
+        if (!layoutChanged && scrolledUp && !_chatStickToBottom && _chatAnchorItem == null &&
             sv.Offset.Y < Math.Max(120, sv.Viewport.Height * 0.5) &&
             DataContext is RawLogsApiTabViewModel vm && vm.ChatHasOlder)
         {
             vm.LoadOlderChatHistory(); // anchors via ChatOlderPrepending
         }
+    }
+
+    private void OnPreviewImage(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: RawApiCallImageItem image })
+            OpenImagePreview(image);
+    }
+
+    internal void OpenImagePreview(RawApiCallImageItem image)
+    {
+        if (image.EncodedBytes is not { Length: > 0 } bytes) return;
+        CloseImagePreview();
+        try
+        {
+            using var stream = new System.IO.MemoryStream(bytes);
+            _popupBitmap = new Avalonia.Media.Imaging.Bitmap(stream);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return; }
+        ImagePreviewModal.Subtitle = image.Label;
+        ImagePreviewViewer.Source = _popupBitmap;
+        ImagePreviewModal.IsOpen = true;
+        ImagePreviewModal.Focus();
+    }
+
+    private void CloseImagePreview()
+    {
+        ImagePreviewModal.IsOpen = false;
+        ImagePreviewViewer.Source = null;
+        _popupBitmap?.Dispose();
+        _popupBitmap = null;
     }
 
     private void OnLogNavigationRequested(ulong seq) => Avalonia.Threading.Dispatcher.UIThread.Post(() => LogViewer.ScrollToSequence(seq));
@@ -268,6 +285,7 @@ public partial class RawLogsApiTabView : UserControl
         if (_currentVm != null) _currentVm.IsTabActive = false;
         DetachScrollViewer();
         DetachChatScrollViewer();
+        CloseImagePreview();
     }
 
     private void DetachScrollViewer()

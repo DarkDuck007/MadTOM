@@ -241,7 +241,10 @@
                                                 Padding="6"
                                                 Margin="0,0,8,8">
                                             <StackPanel Spacing="4">
-                                                <Image Source="{Binding Preview}" Width="150" Height="150" Stretch="Uniform"/>
+                                                <Button Click="OnPreviewImage" Padding="0" Cursor="Hand" ToolTip.Tip="Open image preview"
+                                                        AutomationProperties.Name="Open image preview">
+                                                    <Image Source="{Binding Preview}" Width="150" Height="150" Stretch="Uniform"/>
+                                                </Button>
                                                 <TextBlock Text="{Binding Label}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                                                 <TextBlock Text="{Binding MimeType}" FontSize="8" FontFamily="{StaticResource MonoFontFamily}" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                                             </StackPanel>

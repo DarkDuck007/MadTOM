@@ -106,6 +106,10 @@ public sealed partial class RawApiCallItemModel : ObservableObject
     public ObservableCollection<ParsedTurnItemModel> ParsedTurns => _parsedTurns;
     [ObservableProperty] private bool _hasParsedTurns;
     [ObservableProperty] private bool _isDetailsLoaded;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChatPayloadStatus))]
+    private bool _isChatPayloadUnavailable;
+    public string ChatPayloadStatus => IsChatPayloadUnavailable ? "Payload unavailable" : "Loading payload…";
     // Chats view: raw payload panes are collapsed by default to keep the history dense
     [ObservableProperty] private bool _showRequestJson;
     [ObservableProperty] private bool _showResponseJson;

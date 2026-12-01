@@ -285,13 +285,20 @@ public class NoxChatExplorerCacheTests
         var alpha = vm.ChatGroups.Single(g => g.ChatId == 10);
         var beta = vm.ChatGroups.Single(g => g.ChatId == 20);
 
-        // Open Alpha -> fetches 6 details into Zstd chatCache (NOT apiCache!)
+        vm.IsTabActive = true;
+        vm.SelectedSubViewIndex = 2;
         vm.SelectedChatGroup = alpha;
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (vm.RecentApiCalls.Any(c => !c.IsDetailsLoaded) && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(25);
-        }
+        Assert.Equal(0, client.DetailCalls);
+
+        // Simulate the virtualizing panel realizing just the newest card first.
+        var newest = vm.RecentApiCalls[^1];
+        vm.LoadRealizedChatCalls(new[] { newest });
+        await WaitUntilAsync(() => newest.IsDetailsLoaded);
+        Assert.Equal(1, client.DetailCalls);
+        Assert.All(vm.RecentApiCalls.Take(5), c => Assert.False(c.IsDetailsLoaded));
+
+        vm.LoadRealizedChatCalls(vm.RecentApiCalls.Reverse());
+        await WaitUntilAsync(() => vm.RecentApiCalls.All(c => c.IsDetailsLoaded) && chatCache.TotalCallCount == 6);
 
         Assert.All(vm.RecentApiCalls, c => Assert.True(c.IsDetailsLoaded));
         Assert.Equal(6, client.DetailCalls);
@@ -307,12 +314,12 @@ public class NoxChatExplorerCacheTests
             Assert.Empty(c.RequestJson);
             Assert.Empty(c.ParsedTurns);
         });
-        Assert.Equal(0, chatCache.DecodedBlockCount);
-
-        // Switch back to Alpha -> restores synchronously from Zstd without any network calls!
+        // Returning to Alpha restores realized cards in the background without another RPC.
         int detailCallsBefore = client.DetailCalls;
         int traceCallsBefore = client.TraceCalls;
         vm.SelectedChatGroup = alpha;
+        vm.LoadRealizedChatCalls(vm.RecentApiCalls.Reverse());
+        await WaitUntilAsync(() => vm.RecentApiCalls.All(c => c.IsDetailsLoaded) && !vm.IsChatPageLoading);
         Assert.All(vm.RecentApiCalls, c =>
         {
             Assert.True(c.IsDetailsLoaded);
@@ -350,4 +357,11 @@ public class NoxChatExplorerCacheTests
             if (File.Exists(tmpSettings)) File.Delete(tmpSettings);
         }
     }
+
+    private static async Task WaitUntilAsync(Func<bool> completed)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!completed()) await Task.Delay(25, timeout.Token);
+    }
+
 }

@@ -265,6 +265,7 @@ message NoxChatTraceRequest {
   uint32 limit = 5;
   string cursor = 6;
   string chat_name = 7;
+  bool newest_first = 8;
 }
 
 message NoxChatTraceResponse {
@@ -278,6 +279,7 @@ message NoxChatTraceResponse {
   int64 oldest_timestamp_unix_nano = 5;
   int64 newest_timestamp_unix_nano = 6;
   string notice = 7;
+  bool newest_first = 8;
 }
 
 message NoxImageData {
@@ -388,6 +390,8 @@ message NoxChatHistoryRequest {
   string cursor = 4;
   bool include_archived = 5;
   bool paged = 6; // false preserves the original recent-message endpoint
+  bool newest_first = 7;
+  int64 before_unix_sec = 8; // exclusive cutoff; zero leaves history unbounded
 }
 
 message NoxMessageItem {
@@ -413,6 +417,7 @@ message NoxChatHistoryResponse {
   bool pagination_supported = 3;
   bool timestamps_reliable = 4;
   bool snapshot_complete = 5;
+  bool newest_first = 6;
 }
 
 message NoxListChatsRequest {

@@ -784,7 +784,7 @@ func (s *Server) ListChats(ctx context.Context, req *madtomv1.NoxListChatsReques
 	if chunk, err := s.apiChunker.FlushUnsealed(0); err == nil && chunk != nil {
 		s.handleNewApiChunk(chunk)
 	}
-	byID, byName := s.walSpool.ChatCallStats()
+	byID, _ := s.walSpool.ChatCallStats()
 	for _, chat := range resp.Chats {
 		if chat == nil {
 			continue
@@ -793,16 +793,7 @@ func (s *Server) ListChats(ctx context.Context, req *madtomv1.NoxListChatsReques
 			chat.ApiCallCount = stat.CallCount
 			chat.LastAgentCallUnixNano = stat.LastCallUnixNano
 		}
-		if normTitle := strings.ToLower(strings.TrimSpace(chat.Title)); normTitle != "" {
-			if stat, ok := byName[normTitle]; ok {
-				if chat.ApiCallCount == 0 {
-					chat.ApiCallCount = stat.CallCount
-				}
-				if stat.LastCallUnixNano > chat.LastAgentCallUnixNano {
-					chat.LastAgentCallUnixNano = stat.LastCallUnixNano
-				}
-			}
-		}
+
 	}
 	return encodeZstdEnvelope(s, ctx, &resp)
 }

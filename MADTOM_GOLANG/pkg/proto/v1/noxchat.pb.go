@@ -1105,6 +1105,7 @@ type NoxChatTraceRequest struct {
 	Limit         uint32                 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
 	Cursor        string                 `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	ChatName      string                 `protobuf:"bytes,7,opt,name=chat_name,json=chatName,proto3" json:"chat_name,omitempty"`
+	NewestFirst   bool                   `protobuf:"varint,8,opt,name=newest_first,json=newestFirst,proto3" json:"newest_first,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1188,6 +1189,13 @@ func (x *NoxChatTraceRequest) GetChatName() string {
 	return ""
 }
 
+func (x *NoxChatTraceRequest) GetNewestFirst() bool {
+	if x != nil {
+		return x.NewestFirst
+	}
+	return false
+}
+
 type NoxChatTraceResponse struct {
 	state                   protoimpl.MessageState `protogen:"open.v1"`
 	ZstdPayload             []byte                 `protobuf:"bytes,100,opt,name=zstd_payload,json=zstdPayload,proto3" json:"zstd_payload,omitempty"`
@@ -1199,6 +1207,7 @@ type NoxChatTraceResponse struct {
 	OldestTimestampUnixNano int64                  `protobuf:"varint,5,opt,name=oldest_timestamp_unix_nano,json=oldestTimestampUnixNano,proto3" json:"oldest_timestamp_unix_nano,omitempty"`
 	NewestTimestampUnixNano int64                  `protobuf:"varint,6,opt,name=newest_timestamp_unix_nano,json=newestTimestampUnixNano,proto3" json:"newest_timestamp_unix_nano,omitempty"`
 	Notice                  string                 `protobuf:"bytes,7,opt,name=notice,proto3" json:"notice,omitempty"`
+	NewestFirst             bool                   `protobuf:"varint,8,opt,name=newest_first,json=newestFirst,proto3" json:"newest_first,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -1294,6 +1303,13 @@ func (x *NoxChatTraceResponse) GetNotice() string {
 		return x.Notice
 	}
 	return ""
+}
+
+func (x *NoxChatTraceResponse) GetNewestFirst() bool {
+	if x != nil {
+		return x.NewestFirst
+	}
+	return false
 }
 
 type NoxImageData struct {
@@ -2231,6 +2247,8 @@ type NoxChatHistoryRequest struct {
 	Cursor          string                 `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	IncludeArchived bool                   `protobuf:"varint,5,opt,name=include_archived,json=includeArchived,proto3" json:"include_archived,omitempty"`
 	Paged           bool                   `protobuf:"varint,6,opt,name=paged,proto3" json:"paged,omitempty"` // false preserves the original recent-message endpoint
+	NewestFirst     bool                   `protobuf:"varint,7,opt,name=newest_first,json=newestFirst,proto3" json:"newest_first,omitempty"`
+	BeforeUnixSec   int64                  `protobuf:"varint,8,opt,name=before_unix_sec,json=beforeUnixSec,proto3" json:"before_unix_sec,omitempty"` // exclusive cutoff; zero leaves history unbounded
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -2305,6 +2323,20 @@ func (x *NoxChatHistoryRequest) GetPaged() bool {
 		return x.Paged
 	}
 	return false
+}
+
+func (x *NoxChatHistoryRequest) GetNewestFirst() bool {
+	if x != nil {
+		return x.NewestFirst
+	}
+	return false
+}
+
+func (x *NoxChatHistoryRequest) GetBeforeUnixSec() int64 {
+	if x != nil {
+		return x.BeforeUnixSec
+	}
+	return 0
 }
 
 type NoxMessageItem struct {
@@ -2440,6 +2472,7 @@ type NoxChatHistoryResponse struct {
 	PaginationSupported bool                   `protobuf:"varint,3,opt,name=pagination_supported,json=paginationSupported,proto3" json:"pagination_supported,omitempty"`
 	TimestampsReliable  bool                   `protobuf:"varint,4,opt,name=timestamps_reliable,json=timestampsReliable,proto3" json:"timestamps_reliable,omitempty"`
 	SnapshotComplete    bool                   `protobuf:"varint,5,opt,name=snapshot_complete,json=snapshotComplete,proto3" json:"snapshot_complete,omitempty"`
+	NewestFirst         bool                   `protobuf:"varint,6,opt,name=newest_first,json=newestFirst,proto3" json:"newest_first,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2519,6 +2552,13 @@ func (x *NoxChatHistoryResponse) GetTimestampsReliable() bool {
 func (x *NoxChatHistoryResponse) GetSnapshotComplete() bool {
 	if x != nil {
 		return x.SnapshotComplete
+	}
+	return false
+}
+
+func (x *NoxChatHistoryResponse) GetNewestFirst() bool {
+	if x != nil {
+		return x.NewestFirst
 	}
 	return false
 }
@@ -15785,7 +15825,7 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x0frelated_call_id\x18\a \x01(\tR\rrelatedCallId\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd9\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfc\x01\n" +
 	"\x13NoxChatTraceRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1c\n" +
 	"\achat_id\x18\x02 \x01(\x03H\x00R\x06chatId\x88\x01\x01\x12\x1d\n" +
@@ -15794,9 +15834,10 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\rR\x05limit\x12\x16\n" +
 	"\x06cursor\x18\x06 \x01(\tR\x06cursor\x12\x1b\n" +
-	"\tchat_name\x18\a \x01(\tR\bchatNameB\n" +
+	"\tchat_name\x18\a \x01(\tR\bchatName\x12!\n" +
+	"\fnewest_first\x18\b \x01(\bR\vnewestFirstB\n" +
 	"\n" +
-	"\b_chat_id\"\xa8\x03\n" +
+	"\b_chat_id\"\xcb\x03\n" +
 	"\x14NoxChatTraceResponse\x12!\n" +
 	"\fzstd_payload\x18d \x01(\fR\vzstdPayload\x12!\n" +
 	"\fdecoded_size\x18e \x01(\rR\vdecodedSize\x124\n" +
@@ -15807,7 +15848,8 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x11snapshot_complete\x18\x04 \x01(\bR\x10snapshotComplete\x12;\n" +
 	"\x1aoldest_timestamp_unix_nano\x18\x05 \x01(\x03R\x17oldestTimestampUnixNano\x12;\n" +
 	"\x1anewest_timestamp_unix_nano\x18\x06 \x01(\x03R\x17newestTimestampUnixNano\x12\x16\n" +
-	"\x06notice\x18\a \x01(\tR\x06notice\"b\n" +
+	"\x06notice\x18\a \x01(\tR\x06notice\x12!\n" +
+	"\fnewest_first\x18\b \x01(\bR\vnewestFirst\"b\n" +
 	"\fNoxImageData\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1b\n" +
 	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x1f\n" +
@@ -15892,14 +15934,16 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"attributes\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x83\x02\n" +
 	"\x15NoxChatHistoryRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\x03R\x06chatId\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\x12\x16\n" +
 	"\x06cursor\x18\x04 \x01(\tR\x06cursor\x12)\n" +
 	"\x10include_archived\x18\x05 \x01(\bR\x0fincludeArchived\x12\x14\n" +
-	"\x05paged\x18\x06 \x01(\bR\x05paged\"\xdc\x02\n" +
+	"\x05paged\x18\x06 \x01(\bR\x05paged\x12!\n" +
+	"\fnewest_first\x18\a \x01(\bR\vnewestFirst\x12&\n" +
+	"\x0fbefore_unix_sec\x18\b \x01(\x03R\rbeforeUnixSec\"\xdc\x02\n" +
 	"\x0eNoxMessageItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\x03R\x06chatId\x12\x1d\n" +
@@ -15915,7 +15959,7 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"media_kind\x18\t \x01(\tR\tmediaKind\x12&\n" +
 	"\x0fmedia_unique_id\x18\n" +
 	" \x01(\tR\rmediaUniqueId\x12-\n" +
-	"\x13created_at_unix_sec\x18\v \x01(\x03R\x10createdAtUnixSec\"\xc7\x02\n" +
+	"\x13created_at_unix_sec\x18\v \x01(\x03R\x10createdAtUnixSec\"\xea\x02\n" +
 	"\x16NoxChatHistoryResponse\x12!\n" +
 	"\fzstd_payload\x18d \x01(\fR\vzstdPayload\x12!\n" +
 	"\fdecoded_size\x18e \x01(\rR\vdecodedSize\x125\n" +
@@ -15924,7 +15968,8 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"nextCursor\x121\n" +
 	"\x14pagination_supported\x18\x03 \x01(\bR\x13paginationSupported\x12/\n" +
 	"\x13timestamps_reliable\x18\x04 \x01(\bR\x12timestampsReliable\x12+\n" +
-	"\x11snapshot_complete\x18\x05 \x01(\bR\x10snapshotComplete\"\\\n" +
+	"\x11snapshot_complete\x18\x05 \x01(\bR\x10snapshotComplete\x12!\n" +
+	"\fnewest_first\x18\x06 \x01(\bR\vnewestFirst\"\\\n" +
 	"\x13NoxListChatsRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\x12\x16\n" +

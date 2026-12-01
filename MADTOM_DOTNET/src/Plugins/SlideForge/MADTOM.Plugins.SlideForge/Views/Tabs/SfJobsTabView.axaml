@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:shared="using:MADTOM.PluginContracts.Controls"
              xmlns:vm="using:MADTOM.Plugins.SlideForge.ViewModels"
              mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="700"
              x:Class="MADTOM.Plugins.SlideForge.Views.Tabs.SfJobsTabView"
@@ -158,9 +159,11 @@
                                 <!-- Inline Preview Pane -->
                                 <Border Grid.Row="2" Background="{DynamicResource DarkBaseBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
                                     <Panel>
-                                        <ScrollViewer IsVisible="{Binding IsFileImageVisible}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                                            <Image Source="{Binding FilePreviewImage}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </ScrollViewer>
+                                        <Grid IsVisible="{Binding IsFileImageVisible}" RowDefinitions="Auto,*">
+                                            <Button Content="Open externally" Command="{Binding OpenPreviewExternallyCommand}"
+                                                    IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Right" Padding="8,3" FontSize="11"/>
+                                            <shared:ZoomableImageViewer Grid.Row="1" Source="{Binding FilePreviewImage}"/>
+                                        </Grid>
                                         <TextBox IsVisible="{Binding IsFileTextVisible}"
                                                  Text="{Binding FileViewerText, Mode=OneWay}"
                                                  IsReadOnly="True"

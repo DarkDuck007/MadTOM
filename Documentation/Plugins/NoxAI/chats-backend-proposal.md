@@ -23,6 +23,8 @@ Existing field numbers and RPCs are preserved. New clients detect pagination sup
 | New `NoxChatTraceEvent` | Stable `event_id`, trace context, occurrence timestamp, event kind, content, attributes, optional related API call ID | Preserve actual RAG/tool/action outcomes outside API prompt snapshots. |
 | New `QueryChatTrace` RPC | Chat ID with presence, optional session/run filter, bounded limit/cursor; ordered API-call summaries and trace events, next cursor, retention/completeness metadata | Retrieve a chat's trace without downloading and decoding every retained request body. Full API bodies continue to use `GetApiCallDetail`. |
 
+Studio asks both `QueryChatTrace` and paged `GetChatHistory` for `newest_first` and uses the response flag to detect support. Existing callers retain the original ascending page order. The SQLite request's optional `before_unix_sec` is an exclusive cutoff for the older-message section. Direction and cutoff are bound to their cursors.
+
 Capture uses an execution `run_id` scoped to a bot invocation, including in ordinary non-AGY operation. Reuse AGY session and turn metadata when available, but do not treat a session epoch alone as globally unique across process restarts. Preserve the returned provider conversation ID as well as the locally established session/run identifiers. Propagate context explicitly or with a scoped context variable so concurrent chats and child tasks cannot overwrite one another's identity.
 
 ## Capture and persistence

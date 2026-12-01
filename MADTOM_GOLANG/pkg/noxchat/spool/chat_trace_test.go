@@ -298,3 +298,26 @@ func TestExtractChatNameUnescapesJsonAndIndexesByTitle(t *testing.T) {
 		t.Fatalf("unexpected ChatCallStats byName: %+v", stat)
 	}
 }
+
+func TestChatTraceNewestFirstPaginatesTiesWithinNumericChat(t *testing.T) {
+	w, err := NewWalSpool(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := w.WriteApiCallChunk(apiChunk(t, 1,
+		traceCall("older", 7, 10), traceCall("a", 7, 20), traceCall("b", 7, 20), traceCall("other", 8, 30))); err != nil {
+		t.Fatal(err)
+	}
+	req := &pb.NoxChatTraceRequest{ChatId: proto.Int64(7), Limit: 1, NewestFirst: true}
+	for _, want := range []string{"b", "a", "older"} {
+		page := queryTrace(t, w, req)
+		if !page.NewestFirst || len(page.Calls) != 1 || page.Calls[0].CallId != want {
+			t.Fatalf("want %q, got %v", want, page)
+		}
+		req.Cursor = page.NextCursor
+	}
+	if req.Cursor != "" {
+		t.Fatal("the final page returned a cursor")
+	}
+}

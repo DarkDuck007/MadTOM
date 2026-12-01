@@ -19,6 +19,8 @@ public class ChatsGroupingTests
 {
     internal sealed class Client : NoxChatControlService.NoxChatControlServiceClient
     {
+        public Func<NoxChatTraceRequest, Task<NoxChatTraceResponse>>? Trace { get; init; }
+        public Func<NoxChatHistoryRequest, Task<NoxChatHistoryResponse>>? History { get; init; }
         private static AsyncUnaryCall<T> Call<T>(Task<T> task) => new(task, Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });
         public override AsyncUnaryCall<NoxListChatsResponse> ListChatsAsync(NoxListChatsRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
             => Call(Task.FromResult(new NoxListChatsResponse
@@ -36,7 +38,9 @@ public class ChatsGroupingTests
                 }
             }));
         public override AsyncUnaryCall<NoxChatTraceResponse> QueryChatTraceAsync(NoxChatTraceRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
-            => Call(Task.FromException<NoxChatTraceResponse>(new RpcException(new Status(StatusCode.Unimplemented, "old probe"))));
+            => Call(Trace?.Invoke(request) ?? Task.FromException<NoxChatTraceResponse>(new RpcException(new Status(StatusCode.Unimplemented, "old probe"))));
+        public override AsyncUnaryCall<NoxChatHistoryResponse> GetChatHistoryAsync(NoxChatHistoryRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+            => Call(History?.Invoke(request) ?? Task.FromException<NoxChatHistoryResponse>(new RpcException(new Status(StatusCode.Unimplemented, "old probe"))));
         public override AsyncUnaryCall<LogChunkResponse> QueryLogChunksAsync(LogChunkQuery request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
             => Call(Task.FromResult(new LogChunkResponse()));
         public override AsyncUnaryCall<NoxApiCallChunkResponse> QueryApiCallChunksAsync(NoxApiCallChunkQuery request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
@@ -92,6 +96,80 @@ public class ChatsGroupingTests
         Assert.Same(nest, vm.SelectedChatGroup);
         Assert.Single(vm.ChatGroups);
         Assert.Equal(2, vm.ChatHistory.Count);
+    }
+
+    [Fact]
+    public async Task TwinChatPagesNewestTraceThenPrependsOnlyItsOwnDatabaseMessages()
+    {
+        const long epoch = 1700000000;
+        static NoxRawApiCallRecord Record(string id, long chatId, long seconds) => new()
+        {
+            CallId = id, ChatName = "Twin", TimestampUnixNano = seconds * 1_000_000_000L,
+            TraceContext = new NoxTraceContext { ChatId = chatId }
+        };
+
+        int databaseRequests = 0;
+        var client = new Client
+        {
+            Trace = request =>
+            {
+                Assert.Equal(7, request.ChatId);
+                Assert.True(request.NewestFirst);
+                Assert.Empty(request.ChatName);
+                return Task.FromResult(request.Cursor.Length == 0
+                    ? new NoxChatTraceResponse
+                    {
+                        NewestFirst = true, NextCursor = "older",
+                        Calls = { Record("newest", 7, epoch + 20), Record("other", 8, epoch + 30) }
+                    }
+                    : new NoxChatTraceResponse { NewestFirst = true, Calls = { Record("older", 7, epoch + 10) } });
+            },
+            History = request =>
+            {
+                databaseRequests++;
+                Assert.Equal(7, request.ChatId);
+                Assert.True(request.Paged && request.NewestFirst && request.IncludeArchived);
+                Assert.Equal(epoch + 10, request.BeforeUnixSec);
+                return Task.FromResult(new NoxChatHistoryResponse
+                {
+                    NewestFirst = true,
+                    Messages =
+                    {
+                        new NoxMessageItem { Id = 2, ChatId = 7, CreatedAtUnixSec = epoch, Text = "older message" },
+                        new NoxMessageItem { Id = 3, ChatId = 8, CreatedAtUnixSec = epoch, Text = "other chat" }
+                    }
+                });
+            }
+        };
+
+        await using var manager = new NoxNodeManager(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"), _ => client);
+        using var vm = new RawLogsApiTabViewModel(manager, new LogChunkCache(), new NoxApiCallChunkCache())
+        { SelectedNode = new NoxNodeModel("n", "unused", "", "n", LogMode: TelemetryOptInMode.OptInOff) };
+        await vm.RefreshChatsAsync();
+        vm.SelectedChatGroup = vm.ChatGroups.Single(g => g.ChatId == 7);
+        await WaitForPageAsync();
+        Assert.Equal("newest", Assert.IsType<RawApiCallItemModel>(Assert.Single(vm.ChatHistory)).CallId);
+        Assert.Equal(0, databaseRequests);
+
+        Assert.True(vm.LoadOlderChatHistory());
+        await WaitForPageAsync();
+        Assert.Equal(new[] { "older", "newest" }, vm.ChatHistory.Cast<RawApiCallItemModel>().Select(c => c.CallId));
+        Assert.Equal(0, databaseRequests);
+
+        Assert.True(vm.LoadOlderChatHistory());
+        await WaitForPageAsync();
+        Assert.Equal("older message", Assert.IsType<ChatDatabaseRow>(vm.ChatHistory[0]).Body);
+        Assert.IsType<ChatDatabaseBoundary>(vm.ChatHistory[1]);
+        Assert.Equal("newest", Assert.IsType<RawApiCallItemModel>(vm.ChatHistory[^1]).CallId);
+        Assert.Equal(1, databaseRequests);
+        Assert.False(vm.ChatHasOlder);
+
+        async Task WaitForPageAsync()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (vm.IsChatPageLoading)
+                await Task.Delay(10, timeout.Token);
+        }
     }
 
     [Fact]

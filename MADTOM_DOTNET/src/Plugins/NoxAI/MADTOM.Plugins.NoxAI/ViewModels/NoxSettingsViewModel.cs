@@ -194,7 +194,8 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
         "Raw (All Points / No Downsampling)"
     };
     [ObservableProperty] private string _selectedPreloadBucketingMode = "Standard (2,400 pts)";
-    [ObservableProperty] private int? _preloadConcurrency = Environment.ProcessorCount;
+    [ObservableProperty] private int? _preloadConcurrency = Math.Min(Environment.ProcessorCount, NoxTelemetryTabViewModel.HistoryMetrics.Count);
+    public int PreloadWorkerLimit => NoxTelemetryTabViewModel.HistoryMetrics.Count;
     [ObservableProperty] private bool _isPreloading;
     [ObservableProperty] private string _preloadStatusText = "Idle";
     [ObservableProperty] private string _preloadSummaryText = "No preload executed yet.";
@@ -675,266 +676,185 @@ public sealed partial class NoxSettingsViewModel : ObservableObject
     }
 
     public Func<NoxNodeModel?>? SpoolNodeProvider { get; set; }
+    public Func<Task<int>>? ChatListLoader { get; set; }
+    public event Action<string>? LogsPreloaded;
     public event Action<string>? SpoolPreloaded;
 
     [RelayCommand]
-    public async Task LoadEntireLogSpool()
+    public Task LoadEntireLogSpool() => RunPreloadAsync("log and API spool", async node =>
+    {
+        long logs = await PreloadLogsAsync(node);
+        long calls = await PreloadApiSpoolAsync(node);
+        SpoolPreloaded?.Invoke(node.Id);
+        return $"{logs:N0} log records and {calls:N0} API calls downloaded. Retention follows the cache limits.";
+    }, spool: true);
+
+    [RelayCommand]
+    public Task ForceLoadLogs() => RunPreloadAsync("log spool", async node =>
+    {
+        long logs = await PreloadLogsAsync(node);
+        return $"{logs:N0} log records downloaded. Retention follows the cache limits.";
+    });
+
+    [RelayCommand]
+    public Task LoadAllChats() => RunPreloadAsync("chat list", async _ =>
+    {
+        if (ChatListLoader is not { } loadChats)
+            throw new InvalidOperationException("The Chats view is unavailable.");
+        int count = await loadChats();
+        return $"{count:N0} chat IDs loaded. Message history loads as you scroll.";
+    });
+
+    private async Task<long> PreloadLogsAsync(NoxNodeModel node)
+    {
+        var client = _nodeManager.GetClient(node);
+        long loaded = 0;
+        ulong cursor = 0;
+        while (true)
+        {
+            var page = await RetryPreloadPageAsync(() => client.QueryLogChunksAsync(new LogChunkQuery
+            {
+                NodeId = node.Id, StartChunkId = cursor, MaxChunks = 32, Forward = true
+            }, deadline: DateTime.UtcNow.AddSeconds(30)).ResponseAsync);
+            if (page.Chunks.Count == 0) break;
+            await Task.Run(() =>
+            {
+                foreach (var chunk in page.Chunks)
+                {
+                    _logCache.RegisterRange(node.Id, chunk);
+                    _logCache.PutChunk("noxchat", node.Id, chunk);
+                    if (_logCache.GetDecodedChunk("noxchat", node.Id, chunk.ChunkId) == null)
+                        throw new InvalidOperationException($"Cannot decode log chunk {chunk.ChunkId}.");
+                }
+            });
+            loaded += page.Chunks.Sum(c => (long)c.RecordCount);
+            PreloadStatusText = $"Loading logs · {loaded:N0} records";
+            if (!page.HasMore) break;
+            cursor = AdvancePreloadCursor(cursor, page.Chunks.Max(c => c.ChunkId));
+        }
+        LogsPreloaded?.Invoke(node.Id);
+        return loaded;
+    }
+
+    private async Task<long> PreloadApiSpoolAsync(NoxNodeModel node)
+    {
+        var client = _nodeManager.GetClient(node);
+        long loaded = 0;
+        ulong cursor = 0;
+        while (true)
+        {
+            var page = await RetryPreloadPageAsync(() => client.QueryApiCallChunksAsync(new NoxApiCallChunkQuery
+            {
+                NodeId = node.Id, StartChunkId = cursor, MaxChunks = 8, Forward = true, SummaryOnly = false
+            }, deadline: DateTime.UtcNow.AddSeconds(30)).ResponseAsync);
+            if (page.Chunks.Count == 0) break;
+            await Task.Run(() =>
+            {
+                foreach (var chunk in page.Chunks) _apiCache.PutChunk(node.Id, chunk);
+            });
+            loaded += page.Chunks.Sum(c => (long)c.RecordCount);
+            PreloadStatusText = $"Loading API calls · {loaded:N0} calls";
+            if (!page.HasMore) break;
+            cursor = AdvancePreloadCursor(cursor, page.Chunks.Max(c => c.ChunkId));
+        }
+        await Task.Run(() => _apiCache.FlushPending(node.Id));
+        return loaded;
+    }
+
+    private static async Task<T> RetryPreloadPageAsync<T>(Func<Task<T>> fetch)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return await fetch(); }
+            catch (Exception ex) when (attempt < 3 && ex is not OperationCanceledException) { }
+        }
+    }
+
+    private static ulong AdvancePreloadCursor(ulong current, ulong last) =>
+        last < current || last == ulong.MaxValue
+            ? throw new InvalidOperationException("The spool cursor did not advance.")
+            : last + 1;
+
+    [RelayCommand]
+    public Task ForceLoadTelemetry() => RunPreloadAsync("telemetry", async node =>
+    {
+        var client = _nodeManager.GetClient(node);
+        DateTime end = DateTime.UtcNow;
+        DateTime start = SelectedPreloadScope switch
+        {
+            "1 Hour (1H)" => end.AddHours(-1),
+            "6 Hours (6H)" => end.AddHours(-6),
+            "24 Hours (24H)" => end.AddDays(-1),
+            "7 Days (7D)" => end.AddDays(-7),
+            _ => DateTime.UnixEpoch
+        };
+
+        uint targetPoints = SelectedPreloadBucketingMode switch
+        {
+            "High Density (5,000 pts)" => 5000,
+            "Ultra Density (10,000 pts)" => 10000,
+            "Stress Test (50,000 pts)" => 50000,
+            "Raw (All Points / No Downsampling)" => 0,
+            _ => 2400
+        };
+
+        long startNano = (start - DateTime.UnixEpoch).Ticks * 100L;
+        long endNano = (end - DateTime.UnixEpoch).Ticks * 100L;
+        int loaded = 0;
+        int failed = 0;
+        await Parallel.ForEachAsync(NoxTelemetryTabViewModel.HistoryMetrics,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(PreloadConcurrency ?? 1, 1, PreloadWorkerLimit) },
+            async (metric, token) =>
+            {
+                // Cumulative token counters require every sample to calculate per-bucket deltas.
+                uint budget = metric.StartsWith("llm.tokens.", StringComparison.Ordinal) ? 0 : targetPoints;
+                try
+                {
+                    var response = await client.QueryTelemetryRangeAsync(new RangeQueryRequest
+                    {
+                        NodeId = node.Id, MetricName = metric, StartTimeUnixNano = startNano,
+                        EndTimeUnixNano = endNano, TargetPoints = budget
+                    }, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token);
+                    var points = response.Points.Select(NoxTelemetryTabViewModel.ToHistoryPoint).ToArray();
+                    _historyCache.PutRemoteRange("noxchat", node.Id, metric, start, end,
+                        points, budget == 0 ? int.MaxValue : (int)budget);
+                    Interlocked.Add(ref loaded, points.Length);
+                }
+                catch (Grpc.Core.RpcException) { Interlocked.Increment(ref failed); }
+            });
+        if (failed == NoxTelemetryTabViewModel.HistoryMetrics.Count)
+            throw new InvalidOperationException("All telemetry queries failed.");
+        return $"{loaded:N0} telemetry points downloaded · {SelectedPreloadScope}" +
+            (failed > 0 ? $" · {failed} series failed." : ".");
+    });
+
+    private async Task RunPreloadAsync(string name, Func<NoxNodeModel, Task<string>> load, bool spool = false)
     {
         if (IsPreloading) return;
         var node = SpoolNodeProvider?.Invoke() ?? _nodeManager.Nodes.FirstOrDefault();
         if (node == null)
         {
-            PreloadStatusText = "No node configured to load spool from";
+            PreloadStatusText = "Select or configure a NoxChat node.";
             return;
         }
 
         IsPreloading = true;
-        PreloadStatusText = $"Loading entire log & API spool for {node.AliasOrId}...";
-
+        PreloadSummaryText = string.Empty;
+        PreloadStatusText = $"Loading {name} for {node.AliasOrId}…";
         try
         {
-            var client = _nodeManager.GetClient(node);
-            int logsLoaded = 0;
-            int apisLoaded = 0;
-
-            // 1. Page all historical log chunks
-            ulong nextLogChunkId = 0;
-            bool hasMoreLogs = true;
-            int consecutiveLogErrors = 0;
-            while (hasMoreLogs && consecutiveLogErrors < 3)
-            {
-                try
-                {
-                    var logResp = await client.QueryLogChunksAsync(new LogChunkQuery
-                    {
-                        NodeId = node.Id,
-                        StartChunkId = nextLogChunkId,
-                        MaxChunks = 32
-                    });
-
-                    if (logResp.Chunks.Count == 0) break;
-                    ulong maxId = nextLogChunkId;
-                    foreach (var c in logResp.Chunks)
-                    {
-                        if (c.ChunkId >= maxId) maxId = c.ChunkId;
-                        _logCache.RegisterRange(node.Id, c);
-                        _logCache.PutChunk("noxchat", node.Id, c);
-                        var decoded = await Task.Run(() => _logCache.GetDecodedChunk("noxchat", node.Id, c.ChunkId));
-                        if (decoded == null) throw new InvalidOperationException($"Cannot decode log chunk {c.ChunkId}");
-                        logsLoaded += (int)c.RecordCount;
-                    }
-                    consecutiveLogErrors = 0;
-                    nextLogChunkId = maxId + 1;
-                    hasMoreLogs = logResp.HasMore;
-                    PreloadStatusText = $"Loading logs: {logsLoaded:N0} records loaded...";
-                }
-                catch
-                {
-                    consecutiveLogErrors++;
-                    if (consecutiveLogErrors >= 3) throw;
-                }
-            }
-
-            // 2. Page all historical API call chunks in batches of 32
-            ulong nextApiChunkId = 0;
-            bool hasMoreApis = true;
-            int consecutiveApiErrors = 0;
-            while (hasMoreApis && consecutiveApiErrors < 3)
-            {
-                try
-                {
-                    var apiResp = await client.QueryApiCallChunksAsync(new NoxApiCallChunkQuery
-                    {
-                        NodeId = node.Id,
-                        StartChunkId = nextApiChunkId,
-                        MaxChunks = 32,
-                        SummaryOnly = false
-                    });
-
-                    if (apiResp.Chunks.Count == 0) break;
-                    ulong maxId = nextApiChunkId;
-                    foreach (var c in apiResp.Chunks)
-                    {
-                        if (c.ChunkId >= maxId) maxId = c.ChunkId;
-                        _apiCache.PutChunk(node.Id, c);
-                        apisLoaded += (int)c.RecordCount;
-                    }
-                    consecutiveApiErrors = 0;
-                    nextApiChunkId = maxId + 1;
-                    hasMoreApis = apiResp.HasMore;
-                    PreloadStatusText = $"Loading API calls: {apisLoaded:N0} calls loaded...";
-                }
-                catch
-                {
-                    consecutiveApiErrors++;
-                    if (consecutiveApiErrors >= 3) throw;
-                }
-            }
-
-            _apiCache.FlushPending(node.Id);
-            RefreshCacheStats();
-            SpoolPreloaded?.Invoke(node.Id);
-
-            PreloadStatusText = "Spool preload completed";
-            PreloadSummaryText = $"Loaded entire spool: {logsLoaded:N0} log records and {apisLoaded:N0} LLM API calls from {node.AliasOrId} into cache (subject to configured cache limits).";
+            PreloadSummaryText = await load(node);
+            PreloadStatusText = spool ? "Spool preload completed" : $"Finished loading {name}.";
         }
         catch (Exception ex)
         {
-            PreloadStatusText = $"Spool load error: {ex.Message}";
+            PreloadStatusText = spool ? "Spool load error" : $"Could not load {name}.";
+            PreloadSummaryText = ex.Message;
         }
         finally
         {
             IsPreloading = false;
-        }
-    }
-
-    [RelayCommand]
-    public async Task ForceLoadLogs()
-    {
-        if (IsPreloading) return;
-        var node = _nodeManager.Nodes.FirstOrDefault();
-        if (node == null)
-        {
-            PreloadStatusText = "No node configured to load logs from";
-            return;
-        }
-
-        IsPreloading = true;
-        PreloadStatusText = $"Loading all historical logs for {node.AliasOrId}...";
-
-        try
-        {
-            var client = _nodeManager.GetClient(node);
-            int logsLoaded = 0;
-            ulong nextLogChunkId = 0;
-            bool hasMoreLogs = true;
-            int consecutiveLogErrors = 0;
-
-            while (hasMoreLogs && consecutiveLogErrors < 3)
-            {
-                try
-                {
-                    var logResp = await client.QueryLogChunksAsync(new LogChunkQuery
-                    {
-                        NodeId = node.Id,
-                        StartChunkId = nextLogChunkId,
-                        MaxChunks = 32
-                    });
-
-                    if (logResp.Chunks.Count == 0) break;
-                    consecutiveLogErrors = 0;
-                    ulong maxId = nextLogChunkId;
-                    foreach (var c in logResp.Chunks)
-                    {
-                        if (c.ChunkId >= maxId) maxId = c.ChunkId;
-                        _logCache.PutChunk("noxchat", node.Id, c);
-                        logsLoaded += (int)c.RecordCount;
-                    }
-                    nextLogChunkId = maxId + 1;
-                    hasMoreLogs = logResp.HasMore;
-                    PreloadStatusText = $"Loading logs: {logsLoaded:N0} records loaded...";
-                }
-                catch
-                {
-                    consecutiveLogErrors++;
-                    nextLogChunkId += 32;
-                }
-            }
-
             RefreshCacheStats();
-            PreloadStatusText = "Log preload completed";
-            PreloadSummaryText = $"Loaded {logsLoaded:N0} historical log records from {node.AliasOrId} into Zstd cache.";
-        }
-        catch (Exception ex)
-        {
-            PreloadStatusText = $"Log load error: {ex.Message}";
-        }
-        finally
-        {
-            IsPreloading = false;
-        }
-    }
-
-    [RelayCommand]
-    public async Task ForceLoadTelemetry()
-    {
-        if (IsPreloading) return;
-        var node = _nodeManager.Nodes.FirstOrDefault();
-        if (node == null)
-        {
-            PreloadStatusText = "No node configured to load telemetry from";
-            return;
-        }
-
-        IsPreloading = true;
-        PreloadStatusText = $"Loading historical telemetry ({SelectedPreloadScope}) for {node.AliasOrId}...";
-
-        try
-        {
-            var client = _nodeManager.GetClient(node);
-            long endNano = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000L;
-            long spanHours = SelectedPreloadScope switch
-            {
-                "1 Hour (1H)" => 1,
-                "6 Hours (6H)" => 6,
-                "24 Hours (24H)" => 24,
-                "7 Days (7D)" => 24 * 7,
-                _ => 24 * 30
-            };
-            long startNano = endNano - (spanHours * 3600L * 1_000_000_000L);
-
-            uint targetPoints = SelectedPreloadBucketingMode switch
-            {
-                "High Density (5,000 pts)" => 5000,
-                "Ultra Density (10,000 pts)" => 10000,
-                "Stress Test (50,000 pts)" => 50000,
-                "Raw (All Points / No Downsampling)" => 100000,
-                _ => 2400
-            };
-
-            var metrics = new[]
-            {
-                "llm.tokens.in",
-                "llm.tokens.out",
-                "llm.tokens.cached",
-                "py.cpu.total_pct",
-                "py.mem.rss_bytes",
-                "py.runtime.event_loop_lag_ms"
-            };
-
-            int pointsLoaded = 0;
-            var tasks = metrics.Select(async m =>
-            {
-                try
-                {
-                    var resp = await client.QueryTelemetryRangeAsync(new RangeQueryRequest
-                    {
-                        NodeId = node.Id,
-                        MetricName = m,
-                        StartTimeUnixNano = startNano,
-                        EndTimeUnixNano = endNano,
-                        TargetPoints = targetPoints
-                    });
-                    if (resp?.Points != null)
-                    {
-                        Interlocked.Add(ref pointsLoaded, resp.Points.Count);
-                    }
-                }
-                catch { }
-            });
-
-            await Task.WhenAll(tasks);
-            RefreshCacheStats();
-            PreloadStatusText = "Telemetry preload completed";
-            PreloadSummaryText = $"Loaded {pointsLoaded:N0} telemetry points across {metrics.Length} series from {node.AliasOrId}.";
-        }
-        catch (Exception ex)
-        {
-            PreloadStatusText = $"Telemetry load error: {ex.Message}";
-        }
-        finally
-        {
-            IsPreloading = false;
         }
     }
 

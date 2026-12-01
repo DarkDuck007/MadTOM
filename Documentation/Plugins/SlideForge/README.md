@@ -56,6 +56,8 @@ The **SlideForge** plugin (`MADTOM.Plugins.SlideForge`) monitors and administers
 6. **Config (`SfConfigTabView`)**: Read-only pretty-printed view of the effective bot configuration (`get_config`, secrets already redacted by the bot).
 7. **Raw Logs & API (`SfLogsTabView`)**: Bounded live log stream (5,000 entries) with level and text filtering, plus a live API/tool calls feed from `SubscribeLogsAndApi`.
 
+In Jobs and Sandbox, use the preview's **+**, **−**, and **Fit** controls or the mouse wheel to zoom. **Open externally** opens the original job file in the system viewer when its format is recognized. Sandbox previews open the current rendered page as a PNG.
+
 ---
 
 ## Security: TOFU TLS Pinning & Ed25519 Auth

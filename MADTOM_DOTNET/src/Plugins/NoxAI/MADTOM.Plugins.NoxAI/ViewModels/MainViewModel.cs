@@ -91,13 +91,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SettingsViewModel = new NoxSettingsViewModel(_nodeManager, _historyCache, _logCache, _apiCache, _cacheStore, startDiscovery: true, chatCache: _chatCache);
 
         SettingsViewModel.SpoolNodeProvider = () => SelectedNode;
+        SettingsViewModel.ChatListLoader = RawLogsApiTab.LoadAllChatsAsync;
+        SettingsViewModel.LogsPreloaded += nodeId =>
+        {
+            if (RawLogsApiTab.NodeId == nodeId) _ = RawLogsApiTab.LoadLogHistoryAsync();
+        };
         SettingsViewModel.SpoolPreloaded += nodeId =>
         {
-            if (RawLogsApiTab.NodeId == nodeId)
-            {
-                _ = RawLogsApiTab.LoadLogHistoryAsync();
-                _ = RawLogsApiTab.LoadApiCallListAsync();
-            }
+            if (RawLogsApiTab.NodeId == nodeId) _ = RawLogsApiTab.LoadApiCallListAsync();
         };
 
         SandboxTab.IsTabActive = SelectedWorkspaceTabIndex == 4;

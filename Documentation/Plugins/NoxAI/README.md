@@ -116,8 +116,10 @@ Comprehensive diagnostic logging, API payload interception, and chat trace inspe
   - *Multimodal Image Gallery*: Attached multimodal thumbnails with MIME types and dimension badges.
 
 #### Sub-Tab 3: 💬 Chats (Correlated Execution Traces)
-- **Searchable Chat Sidebar**: Lists known chats by stable ID, type, and title.
-- **Chronological Message Timeline**: Virtualized message history correlated directly with backend trace events.
+- **Searchable Chat Sidebar**. Chats use the numeric ID as their identity. Calls without an ID can use a unique registered title. Ambiguous title-only calls remain in an unverified group.
+- **Chronological Message Timeline**. Chats open at the newest end. Scroll upward to load older trace pages. API payloads and captured images load as their cards enter the viewport.
+- **SQLite Message History**. Scrolling past the oldest retained API call loads saved messages, including archived ones. A divider and SQLite badges identify those rows. Chats with no retained API calls open directly on saved messages. Current NoxChat and probe builds support newest-first paging.
+- **Image Preview**. Select a captured image in Raw API or Chats to open the resizable preview. Use the mouse wheel or the zoom controls to magnify it.
 - **Execution Trace Inspection**: Inspect exact API calls, RAG queries, tool invocations, and action dispatches triggered by each specific message turn.
 - **Prompt Evolution**: Compares initial bootstrap system prompts with turn-by-turn step-revised prompt snapshots.
 - **Authoritative Specification**: For complete protobuf schema, trace context propagation, and WAL recovery specifications, refer to [Chats Backend Specification](chats-backend-proposal.md).
@@ -149,7 +151,9 @@ Comprehensive diagnostic logging, API payload interception, and chat trace inspe
 - **Diagnostics & Stress Testing**:
   - Live Zstd Diagnostics modal & popup (`Memory · log chunk cache`, `Memory · raw api call cache`, `Memory · chat explorer cache`, `Memory · live history`, `Memory · stored queries`, `Memory · total`) displaying compressed vs. decoded sizes, compression ratios, active/evicted chat counts, and memory quotas.
   - `Force GC Collect` trigger for garbage collection benchmarking.
-  - `Force Load (Stress Test)` generating simulated zstd chunk streams for memory pressure verification.
+  - **Load Entire Spool** downloads retained log chunks and full API payloads. **Force Load Logs** downloads just the log chunks. Both use the selected node and configured cache limits.
+  - **Load All Chats** fetches the full chat registry by ID for the Chats sidebar. Studio fetches message and API history as you browse.
+  - **Force Load Telemetry** warms the stored query cache. Time Scope controls the requested time range. Bucketing Density controls resolution for process and runtime metrics. Token counters retain raw samples for rate calculations. Workers limits concurrent queries.
 - **Zero Overhead When Disconnected**: If no MADTOM Studio client is connected, the Python backend disables all telemetry samplers and intercepts; the Go daemon flushes ring buffers to 0 bytes.
 
 ## Sandbox control RPCs

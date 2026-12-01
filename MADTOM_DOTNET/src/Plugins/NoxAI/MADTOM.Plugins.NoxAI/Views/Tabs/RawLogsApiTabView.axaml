@@ -5,6 +5,7 @@
              xmlns:vm="using:MADTOM.Plugins.NoxAI.ViewModels"
              xmlns:tabs="using:MADTOM.Plugins.NoxAI.Views.Tabs"
              xmlns:controls="using:MADTOM.Plugins.NoxAI.Controls"
+             xmlns:shared="using:MADTOM.PluginContracts.Controls"
              xmlns:logs="clr-namespace:MadTOM.Controls.Logs;assembly=MADTOM.Plugins.Telemetry"
              mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
              x:Class="MADTOM.Plugins.NoxAI.Views.Tabs.RawLogsApiTabView"
@@ -375,7 +376,10 @@
                                                                 Padding="8"
                                                                 Margin="0,0,10,10">
                                                             <StackPanel Spacing="6">
-                                                                <Image Source="{Binding Preview}" Width="180" Height="180" Stretch="Uniform"/>
+                                                                <Button Click="OnPreviewImage" Padding="0" Cursor="Hand" ToolTip.Tip="Open image preview"
+                                                                        AutomationProperties.Name="Open image preview">
+                                                                    <Image Source="{Binding Preview}" Width="180" Height="180" Stretch="Uniform"/>
+                                                                </Button>
                                                                 <TextBlock Text="{Binding Label}" FontSize="10" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                             </StackPanel>
                                                         </Border>
@@ -543,8 +547,8 @@
                                 </Grid>
 
                                 <!-- Older calls also load automatically when scrolling near the top -->
-                                <Button Grid.Row="2" Content="↑ Load 100 older calls" Command="{Binding LoadOlderChatCommand}"
-                                        IsVisible="{Binding ChatHasOlder}" HorizontalAlignment="Center" Padding="10,2" FontSize="10"/>
+                                <Button Grid.Row="2" Content="↑ Load older history" Command="{Binding LoadOlderChatCommand}"
+                                        IsVisible="{Binding ChatHasOlder}" IsEnabled="{Binding !IsChatPageLoading}" HorizontalAlignment="Center" Padding="10,2" FontSize="10"/>
 
                                 <Panel Grid.Row="3">
                                 <ListBox x:Name="ChatHistoryListBox"
@@ -607,7 +611,7 @@
                                                         </Grid>
                                                         <SelectableTextBlock Text="{Binding ErrorMessage}" Foreground="#F87171" FontSize="10" TextWrapping="Wrap"
                                                                              IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                                                        <TextBlock Text="Loading payload…" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
+                                                        <TextBlock Text="{Binding ChatPayloadStatus}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
                                                                    IsVisible="{Binding !IsDetailsLoaded}"/>
                                                         <tabs:ParsedCallTurnsView IsVisible="{Binding HasParsedTurns}"/>
                                                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsDetailsLoaded}">
@@ -620,6 +624,30 @@
                                                                  MaxHeight="420" FontFamily="{StaticResource MonoFontFamily}" FontSize="10"/>
                                                         <TextBox Text="{Binding ResponseJson}" IsVisible="{Binding ShowResponseJson}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                                                                  MaxHeight="420" FontFamily="{StaticResource MonoFontFamily}" FontSize="10"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="vm:ChatDatabaseBoundary">
+                                                <Border Margin="0,8,4,10" Padding="8,5" BorderThickness="0,1,0,1"
+                                                        BorderBrush="{DynamicResource AccentBrush}">
+                                                    <TextBlock Text="SQLite message history above · Recorded API calls below"
+                                                               HorizontalAlignment="Center" FontSize="11"
+                                                               Foreground="{DynamicResource AccentTextBrush}"/>
+                                                </Border>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="vm:ChatDatabaseRow">
+                                                <Border Background="{DynamicResource AccentSubtleBrush}"
+                                                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,0,0,0"
+                                                        CornerRadius="4" Padding="8,4" Margin="0,0,4,5">
+                                                    <StackPanel Spacing="2">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                            <TextBlock Text="{Binding Sender}" FontSize="11" FontWeight="SemiBold"/>
+                                                            <TextBlock Grid.Column="1" Text="SQLite" FontSize="9"
+                                                                       Foreground="{DynamicResource AccentTextBrush}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Time}" FontSize="10"
+                                                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                                                        </Grid>
+                                                        <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" FontSize="12"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -651,5 +679,9 @@
                 </Grid>
             </TabItem>
         </TabControl>
+        <shared:UniversalModalControl x:Name="ImagePreviewModal" Grid.RowSpan="2"
+                                      Title="Image preview" Icon="▧" Focusable="True" DismissOnBackdropClick="True">
+            <shared:ZoomableImageViewer x:Name="ImagePreviewViewer"/>
+        </shared:UniversalModalControl>
     </Grid>
 </UserControl>

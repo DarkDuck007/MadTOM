@@ -569,6 +569,29 @@ public sealed partial class SfJobsViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task OpenPreviewExternallyAsync()
+    {
+        if (SelectedFile is not { } file || FilePreviewImage == null || IsBusy) return;
+        try
+        {
+            string path = string.IsNullOrWhiteSpace(file.Path) ? file.Name : file.Path;
+            if (!SfJsonHelpers.IsJobPreviewExt(path))
+            {
+                await SfExternalPreview.OpenPageAsync(FilePreviewImage, FilePreviewPage);
+                return;
+            }
+
+            var result = await FetchJobFileBytesAsync(file);
+            if (result is { } downloaded)
+                await SfExternalPreview.OpenBytesAsync(downloaded.Bytes, path);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Could not open preview: {ex.Message}";
+        }
+    }
+
     public async Task<(string FileName, byte[] Bytes)?> FetchJobFileBytesAsync(SfJobFileItem file, CancellationToken ct = default)
     {
         if (Detail is null || file is null || _rpc is null) return null;

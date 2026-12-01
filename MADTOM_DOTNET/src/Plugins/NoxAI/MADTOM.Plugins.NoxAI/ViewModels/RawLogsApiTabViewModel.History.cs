@@ -49,7 +49,7 @@ public sealed partial class RawLogsApiTabViewModel
             do
             {
                 var response = await _nodeManager.GetClient(node).QueryLogChunksAsync(new LogChunkQuery
-                { NodeId = node.Id, StartChunkId = next, MaxChunks = 128, SummaryOnly = true }, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token);
+                { NodeId = node.Id, StartChunkId = next, MaxChunks = 32, Forward = true, SummaryOnly = true }, deadline: DateTime.UtcNow.AddSeconds(15), cancellationToken: token);
                 if (token.IsCancellationRequested || SelectedNode != node || revision != _historyRevision) return false;
                 if (response.Chunks.Count == 0) break;
                 await Task.Run(() =>

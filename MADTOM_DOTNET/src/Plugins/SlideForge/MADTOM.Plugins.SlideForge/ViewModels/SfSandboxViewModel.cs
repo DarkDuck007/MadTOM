@@ -747,6 +747,20 @@ public sealed partial class SfSandboxViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task OpenPreviewExternallyAsync()
+    {
+        if (PreviewImage is not { } image || IsBusy) return;
+        try
+        {
+            await SfExternalPreview.OpenPageAsync(image, PreviewPage);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Could not open preview: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
     public async Task PreviewFileAsync(SfSandboxFileRow? file = null, CancellationToken ct = default)
     {
         var target = file ?? SelectedFile;

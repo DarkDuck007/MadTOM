@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -46,6 +47,31 @@ public sealed class ChatVirtualizingPanel : VirtualizingPanel
     public ChatVirtualizingPanel()
     {
         EffectiveViewportChanged += OnEffectiveViewportChanged;
+    }
+
+    internal IEnumerable<RawApiCallItemModel> RealizedCallsNewestFirst() =>
+        _realized.Keys.OrderByDescending(index => index).Select(index => Items[index]).OfType<RawApiCallItemModel>();
+
+    internal object? ItemAtOffset(double offset, out double top)
+    {
+        top = 0;
+        for (int index = 0; index < _itemHeights.Count; index++)
+        {
+            if (top + _itemHeights[index] > offset) return Items[index];
+            top += _itemHeights[index];
+        }
+        return null;
+    }
+
+    internal double? TopOfItem(object item)
+    {
+        double top = 0;
+        for (int index = 0; index < _itemHeights.Count; index++)
+        {
+            if (ReferenceEquals(Items[index], item)) return top;
+            top += _itemHeights[index];
+        }
+        return null;
     }
 
     private void OnEffectiveViewportChanged(object? sender, EffectiveViewportChangedEventArgs e)
@@ -536,6 +562,10 @@ public sealed class ChatVirtualizingPanel : VirtualizingPanel
     public static double EstimateItemHeight(object? item, double availableWidth)
     {
         double width = availableWidth > 120 ? availableWidth : DefaultFallbackWidth;
+
+        if (item is ChatDatabaseRow message)
+            return 38.0 + EstimateWrappedLines(message.Body, Math.Max(180, width - 48), 7.0) * 17;
+        if (item is ChatDatabaseBoundary) return 35.0;
 
         if (item is ChatTraceRowModel trace)
         {

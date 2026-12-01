@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -316,10 +317,11 @@ func (w *WalSpool) QueryChatTrace(ctx context.Context, req *pb.NoxChatTraceReque
 	}
 	normChatName := normalizeChatTitle(req.ChatName)
 	queryBytes, _ := json.Marshal(struct {
-		HasChat           bool
-		Chat              int64
+		HasChat            bool
+		NewestFirst        bool
+		Chat               int64
 		Name, Session, Run string
-	}{req.ChatId != nil, req.GetChatId(), normChatName, req.SessionId, req.RunId})
+	}{req.ChatId != nil, req.NewestFirst, req.GetChatId(), normChatName, req.SessionId, req.RunId})
 	queryHash := sha256.Sum256(queryBytes)
 	query := hex.EncodeToString(queryHash[:])
 	w.mu.Lock()
@@ -393,13 +395,21 @@ func (w *WalSpool) QueryChatTrace(ctx context.Context, req *pb.NoxChatTraceReque
 		response.OldestTimestampUnixNano = entries[0].timestamp
 		response.NewestTimestampUnixNano = entries[len(entries)-1].timestamp
 	}
+	response.NewestFirst = req.NewestFirst
+	if req.NewestFirst {
+		slices.Reverse(entries)
+	}
 	count, bytes := 0, 0
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return nil, status.FromContextError(err).Err()
 		}
-		if req.Cursor != "" && (entry.timestamp < cursor.Timestamp || entry.timestamp == cursor.Timestamp && entry.key <= cursor.Key) {
-			continue
+		if req.Cursor != "" {
+			before := entry.timestamp < cursor.Timestamp || entry.timestamp == cursor.Timestamp && entry.key < cursor.Key
+			same := entry.timestamp == cursor.Timestamp && entry.key == cursor.Key
+			if same || before != req.NewestFirst {
+				continue
+			}
 		}
 		size := 0
 		if entry.api != nil {

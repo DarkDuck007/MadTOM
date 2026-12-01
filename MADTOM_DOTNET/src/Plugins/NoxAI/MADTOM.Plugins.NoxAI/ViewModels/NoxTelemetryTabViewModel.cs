@@ -93,39 +93,50 @@ public sealed partial class NoxTelemetryTabViewModel : ObservableObject
         }
     }
 
+    internal static IReadOnlyList<string> HistoryMetrics { get; } = new[]
+    {
+        "llm.tokens.uncached", "llm.tokens.cached", "llm.tokens.out",
+        "py.cpu.total_pct", "py.mem.rss_bytes", "py.runtime.event_loop_lag_ms"
+    };
+
+    internal static LODPoint ToHistoryPoint(TimeSeriesPoint point) =>
+        new(point.TimestampUnixNano, point.Value, point.MinValue, point.MaxValue);
+
     private async Task FetchHistoricalTelemetryAsync(NoxNodeModel node, long startNano, long endNano)
     {
         try
         {
             var client = _nodeManager.GetClient(node);
-            var metrics = new[]
+            DateTime start = DateTime.UnixEpoch.AddTicks(startNano / 100);
+            DateTime end = DateTime.UnixEpoch.AddTicks(endNano / 100);
+            var tasks = HistoryMetrics.Select(async metric =>
             {
-                "llm.tokens.uncached",
-                "llm.tokens.cached",
-                "llm.tokens.out",
-                "py.cpu.total_pct",
-                "py.mem.rss_bytes",
-                "py.runtime.event_loop_lag_ms"
-            };
-
-            var tasks = metrics.Select(m => client.QueryTelemetryRangeAsync(new RangeQueryRequest
-            {
-                NodeId = node.Id,
-                MetricName = m,
-                StartTimeUnixNano = startNano,
-                EndTimeUnixNano = endNano,
-                // Token counters are differenced per bucket, so they need every point the probe has.
-                TargetPoints = m.StartsWith("llm.tokens.", StringComparison.Ordinal) ? 0u : 1200u
-            }).ResponseAsync).ToList();
+                int budget = metric.StartsWith("llm.tokens.", StringComparison.Ordinal) ? 0 : 1200;
+                async Task<IReadOnlyList<LODPoint>> Fetch(DateTime from, DateTime through, CancellationToken token)
+                {
+                    var response = await client.QueryTelemetryRangeAsync(new RangeQueryRequest
+                    {
+                        NodeId = node.Id,
+                        MetricName = metric,
+                        StartTimeUnixNano = (from - DateTime.UnixEpoch).Ticks * 100L,
+                        EndTimeUnixNano = (through - DateTime.UnixEpoch).Ticks * 100L,
+                        TargetPoints = (uint)budget
+                    }, deadline: DateTime.UtcNow.AddSeconds(30), cancellationToken: token);
+                    return response.Points.Select(ToHistoryPoint).ToArray();
+                }
+                var points = await _historyCache.QueryAsync("noxchat", node.Id, metric, start, end, false,
+                    Fetch, targetPoints: budget == 0 ? int.MaxValue : budget);
+                return (Metric: metric, Points: points);
+            });
 
             var responses = await Task.WhenAll(tasks);
 
             Dispatcher.UIThread.Post(() =>
             {
+                if (SelectedNode != node || WindowStart != startNano || WindowEnd != endNano) return;
                 foreach (var resp in responses)
                 {
-                    if (resp == null || resp.Points == null) continue;
-                    if (_tokenCounters.TryGetValue(resp.MetricName, out var counter))
+                    if (_tokenCounters.TryGetValue(resp.Metric, out var counter))
                     {
                         // Keep live samples newer than the history reply
                         long lastHist = resp.Points.Count > 0 ? resp.Points[^1].TimestampUnixNano : long.MinValue;
@@ -150,7 +161,7 @@ public sealed partial class NoxTelemetryTabViewModel : ObservableObject
                         counter.Values.AddRange(liveVals);
                         continue;
                     }
-                    var (series, isRss) = resp.MetricName switch
+                    var (series, isRss) = resp.Metric switch
                     {
                         "py.cpu.total_pct" => (_cpuSeries, false),
                         "py.mem.rss_bytes" => (_rssSeries, true),
@@ -296,7 +307,7 @@ public sealed partial class NoxTelemetryTabViewModel : ObservableObject
     private static string FormatTokenSummary(string prefix, double uncached, double cached, double output)
     {
         double input = uncached + cached;
-        string hit = input > 0 ? $" ({cached / input:P0} cached)" : "";
+        string hit = input > 0 ? $" ({cached * 100 / input:F0}% cached)" : "";
         return $"{prefix}: {TokenBuckets.Format(uncached)} uncached · {TokenBuckets.Format(cached)} cached{hit} · {TokenBuckets.Format(output)} out";
     }
 

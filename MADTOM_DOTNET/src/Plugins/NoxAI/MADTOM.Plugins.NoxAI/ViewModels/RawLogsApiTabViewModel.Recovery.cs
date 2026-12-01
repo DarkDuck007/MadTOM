@@ -72,9 +72,11 @@ public sealed partial class RawLogsApiTabViewModel
                     {
                         CancelChatLoads();
                         _chatTraceSupported = null;
+                        _chatGroupsWithTraceSnapshot.Clear();
+                        ResetChatPaging();
                         RebuildChatHistory(resetLimit: false);
-                        if (SelectedChatGroup?.ChatId is long chatId)
-                            trace = await LoadChatTraceAsync(chatId, _chatCts.Token);
+                        if (SelectedChatGroup is { Key: not NoChatKey })
+                            trace = await StartChatPageAsync();
                     }
                     if (!IsCurrent()) return;
                     if (IsTabActive && SelectedSubViewIndex == 1 && SelectedApiCall != null)

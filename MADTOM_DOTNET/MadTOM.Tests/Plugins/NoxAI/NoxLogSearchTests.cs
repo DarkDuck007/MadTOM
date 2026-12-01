@@ -187,7 +187,7 @@ public class NoxLogSearchTests
     {
         var starts = new System.Collections.Generic.List<ulong>();
         var client = new FakeClient { Logs = q => {
-            Assert.Equal("chosen", q.NodeId); Assert.False(q.SummaryOnly); starts.Add(q.StartChunkId);
+            Assert.Equal("chosen", q.NodeId); Assert.True(q.Forward); Assert.False(q.SummaryOnly); starts.Add(q.StartChunkId);
             ulong id = q.StartChunkId == 0 ? 7UL : 8UL;
             var raw = new LogRecordList { Records = { new LogRecord { Seq = id * 256, Message = "history" } } }.ToByteArray();
             return Task.FromResult(new LogChunkResponse { HasMore = id == 7, Chunks = { new LogChunk {
