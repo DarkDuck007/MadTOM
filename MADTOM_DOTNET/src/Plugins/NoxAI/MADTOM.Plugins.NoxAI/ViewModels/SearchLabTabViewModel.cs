@@ -1045,7 +1045,7 @@ public sealed partial class SearchLabTabViewModel : ObservableObject, IDisposabl
         }
         else
         {
-            ChatScoreError = "No chat is currently selected in Raw Logs & API.";
+            ChatScoreError = "No chat is currently selected in Debug.";
         }
     }
 

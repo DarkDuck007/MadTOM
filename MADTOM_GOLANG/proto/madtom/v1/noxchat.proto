@@ -126,6 +126,10 @@ service NoxChatControlService {
 
   // Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
   rpc NoxLabCall(NoxLabCallRequest) returns (NoxLabCallResponse);
+
+  // Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
+  rpc ListDevNotes(NoxListDevNotesRequest) returns (NoxListDevNotesResponse);
+  rpc DevNoteAction(NoxDevNoteActionRequest) returns (NoxDevNoteActionResponse);
 }
 
 // ------------------------------------------------------------------------------
@@ -1861,4 +1865,65 @@ message NoxLabCallRequest {
 message NoxLabCallResponse {
   string result_json = 1;
   string error = 2;
+}
+
+// ---------------------------------------------------------------- dev notes
+
+message NoxDevNoteReply {
+  int64 id = 1;
+  string created_at = 2;   // UTC ISO-8601
+  string text = 3;
+  string mode = 4;         // wake | context
+  string delivered_at = 5; // empty until Nox has seen it
+}
+
+message NoxDevNote {
+  int64 id = 1;
+  string created_at = 2;
+  string updated_at = 3;
+  int64 chat_id = 4;                // 0 = Studio direct chat
+  string chat_title = 5;
+  string chat_type = 6;             // private | group | supergroup | channel | studio
+  int64 requester_user_id = 7;      // 0 = Nox on its own initiative
+  string requester_name = 8;
+  string requester_username = 9;
+  string reason = 10;               // free-form; usually bug | user_message | request
+  string text = 11;
+  string status = 12;               // open | received | closed
+  bool telegram_sent = 13;
+  string telegram_error = 14;
+  repeated NoxDevNoteReply replies = 15;
+}
+
+message NoxListDevNotesRequest {
+  string node_id = 1;
+  string status = 2;      // "" = all
+  uint32 limit = 3;       // default 50, max 200
+  int64 before_id = 4;    // paging: notes with id < before_id; 0 = newest
+  int64 chat_id = 5;      // 0 = all chats
+}
+
+message NoxListDevNotesResponse {
+  repeated NoxDevNote notes = 1;  // newest first
+  int64 next_before_id = 2;       // 0 = no more
+  uint32 open_count = 3;
+  uint32 received_count = 4;
+  uint32 closed_count = 5;
+  string error = 6;
+}
+
+message NoxDevNoteActionRequest {
+  string node_id = 1;
+  int64 id = 2;
+  string action = 3;   // set_status | reply | delete
+  string status = 4;   // set_status: open | received | closed
+  string text = 5;     // reply text
+  string mode = 6;     // reply: wake (start a Nox turn in that chat now) | context (shown on its next turn there)
+  bool close = 7;      // reply: also set status closed
+}
+
+message NoxDevNoteActionResponse {
+  bool ok = 1;
+  string error = 2;
+  NoxDevNote note = 3; // updated note (absent after delete)
 }

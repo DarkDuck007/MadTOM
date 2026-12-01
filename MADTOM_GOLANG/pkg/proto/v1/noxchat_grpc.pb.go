@@ -95,6 +95,8 @@ const (
 	NoxChatControlService_ListBans_FullMethodName                   = "/madtom.v1.NoxChatControlService/ListBans"
 	NoxChatControlService_BanAction_FullMethodName                  = "/madtom.v1.NoxChatControlService/BanAction"
 	NoxChatControlService_NoxLabCall_FullMethodName                 = "/madtom.v1.NoxChatControlService/NoxLabCall"
+	NoxChatControlService_ListDevNotes_FullMethodName               = "/madtom.v1.NoxChatControlService/ListDevNotes"
+	NoxChatControlService_DevNoteAction_FullMethodName              = "/madtom.v1.NoxChatControlService/DevNoteAction"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -202,6 +204,9 @@ type NoxChatControlServiceClient interface {
 	BanAction(ctx context.Context, in *NoxBanActionRequest, opts ...grpc.CallOption) (*NoxBanActionResponse, error)
 	// Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
 	NoxLabCall(ctx context.Context, in *NoxLabCallRequest, opts ...grpc.CallOption) (*NoxLabCallResponse, error)
+	// Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
+	ListDevNotes(ctx context.Context, in *NoxListDevNotesRequest, opts ...grpc.CallOption) (*NoxListDevNotesResponse, error)
+	DevNoteAction(ctx context.Context, in *NoxDevNoteActionRequest, opts ...grpc.CallOption) (*NoxDevNoteActionResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -999,6 +1004,26 @@ func (c *noxChatControlServiceClient) NoxLabCall(ctx context.Context, in *NoxLab
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) ListDevNotes(ctx context.Context, in *NoxListDevNotesRequest, opts ...grpc.CallOption) (*NoxListDevNotesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListDevNotesResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListDevNotes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) DevNoteAction(ctx context.Context, in *NoxDevNoteActionRequest, opts ...grpc.CallOption) (*NoxDevNoteActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxDevNoteActionResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_DevNoteAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1104,6 +1129,9 @@ type NoxChatControlServiceServer interface {
 	BanAction(context.Context, *NoxBanActionRequest) (*NoxBanActionResponse, error)
 	// Read-only Search Lab diagnostics passthrough (NoxChat src/control/lab_rpcs.py)
 	NoxLabCall(context.Context, *NoxLabCallRequest) (*NoxLabCallResponse, error)
+	// Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
+	ListDevNotes(context.Context, *NoxListDevNotesRequest) (*NoxListDevNotesResponse, error)
+	DevNoteAction(context.Context, *NoxDevNoteActionRequest) (*NoxDevNoteActionResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1341,6 +1369,12 @@ func (UnimplementedNoxChatControlServiceServer) BanAction(context.Context, *NoxB
 }
 func (UnimplementedNoxChatControlServiceServer) NoxLabCall(context.Context, *NoxLabCallRequest) (*NoxLabCallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method NoxLabCall not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListDevNotes(context.Context, *NoxListDevNotesRequest) (*NoxListDevNotesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDevNotes not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) DevNoteAction(context.Context, *NoxDevNoteActionRequest) (*NoxDevNoteActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DevNoteAction not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -2710,6 +2744,42 @@ func _NoxChatControlService_NoxLabCall_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_ListDevNotes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListDevNotesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListDevNotes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListDevNotes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListDevNotes(ctx, req.(*NoxListDevNotesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_DevNoteAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxDevNoteActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).DevNoteAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_DevNoteAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).DevNoteAction(ctx, req.(*NoxDevNoteActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3008,6 +3078,14 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "NoxLabCall",
 			Handler:    _NoxChatControlService_NoxLabCall_Handler,
+		},
+		{
+			MethodName: "ListDevNotes",
+			Handler:    _NoxChatControlService_ListDevNotes_Handler,
+		},
+		{
+			MethodName: "DevNoteAction",
+			Handler:    _NoxChatControlService_DevNoteAction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

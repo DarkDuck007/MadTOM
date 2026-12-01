@@ -1,0 +1,466 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:MADTOM.Plugins.NoxAI.ViewModels"
+             xmlns:tabs="using:MADTOM.Plugins.NoxAI.Views.Tabs"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
+             x:Class="MADTOM.Plugins.NoxAI.Views.Tabs.DevNotesTabView"
+             x:DataType="vm:DevNotesTabViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.status-open">
+            <Setter Property="Background" Value="#33F59E0B"/>
+            <Setter Property="BorderBrush" Value="#99F59E0B"/>
+        </Style>
+        <Style Selector="Border.status-open TextBlock">
+            <Setter Property="Foreground" Value="#FBBF24"/>
+        </Style>
+
+        <Style Selector="Border.status-received">
+            <Setter Property="Background" Value="#263B82F6"/>
+            <Setter Property="BorderBrush" Value="#993B82F6"/>
+        </Style>
+        <Style Selector="Border.status-received TextBlock">
+            <Setter Property="Foreground" Value="#60A5FA"/>
+        </Style>
+
+        <Style Selector="Border.status-closed">
+            <Setter Property="Background" Value="{DynamicResource DarkBaseBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        </Style>
+        <Style Selector="Border.status-closed TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="*,Auto" Margin="0,8,0,0" RowSpacing="10">
+        <!-- Main Split: Notes List (left ~420px) + Detail & Reply (right) -->
+        <Grid Grid.Row="0" ColumnDefinitions="420,*" ColumnSpacing="12">
+
+            <!-- Left Column: Toolbar + ListBox + Load More -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource DarkBaseBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <!-- Toolbar Row -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="10,8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <ComboBox Grid.Column="0"
+                                      ItemsSource="{Binding StatusFilterOptions}"
+                                      SelectedItem="{Binding StatusFilter, Mode=TwoWay}"
+                                      MinWidth="96"
+                                      FontSize="11"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding CountsDisplay}"
+                                       ToolTip.Tip="{Binding CountsDisplay}"
+                                       FontSize="10"
+                                       FontFamily="{StaticResource MonoFontFamily}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="2"
+                                    Command="{Binding RefreshCommand}"
+                                    Content="🔄 Refresh"
+                                    Padding="8,4"
+                                    FontSize="11"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Notes List -->
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding Notes}"
+                             SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="4">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Padding" Value="2"/>
+                                <Setter Property="Margin" Value="0"/>
+                            </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DevNoteRow">
+                                <Border Background="{DynamicResource CardBgBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="8,6"
+                                        Margin="0,1">
+                                    <StackPanel Spacing="4">
+                                        <!-- Top Row: Status badge + Reason chip + CreatedDisplay -->
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                                            <Border Grid.Column="0"
+                                                    Classes.status-open="{Binding IsOpen}"
+                                                    Classes.status-received="{Binding IsReceived}"
+                                                    Classes.status-closed="{Binding IsClosed}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Status}"
+                                                           FontSize="9"
+                                                           FontWeight="Bold"
+                                                           FontFamily="{StaticResource MonoFontFamily}"/>
+                                            </Border>
+
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource AccentSubtleBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ReasonDisplay}"
+                                                           FontSize="9"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                            </Border>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding CreatedDisplay}"
+                                                       FontSize="9"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <!-- Meta Row: ChatDisplay + RequesterDisplay -->
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding ChatDisplay}"
+                                                       ToolTip.Tip="{Binding ChatDisplay}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding RequesterDisplay}"
+                                                       ToolTip.Tip="{Binding RequesterDisplay}"
+                                                       FontSize="10"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       MaxWidth="160"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+
+                                        <!-- Preview -->
+                                        <TextBlock Text="{Binding Preview}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="2"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Load More Button -->
+                    <Border Grid.Row="2"
+                            IsVisible="{Binding HasMore}"
+                            Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="8,6">
+                        <Button Command="{Binding LoadMoreCommand}"
+                                Content="Load more"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Padding="10,4"
+                                FontSize="11"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Right Column: Selected Note Detail -->
+            <Border Grid.Column="1"
+                    Background="{DynamicResource DarkBaseBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12">
+                <Panel>
+                    <!-- Placeholder when none selected -->
+                    <TextBlock IsVisible="{Binding SelectedNote, Converter={x:Static ObjectConverters.IsNull}}"
+                               Text="Select a note"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+
+                    <!-- Detail Content -->
+                    <Grid IsVisible="{Binding SelectedNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          RowDefinitions="Auto,*,Auto"
+                          RowSpacing="10">
+
+                        <!-- Header + Metadata + Action Buttons -->
+                        <Border Grid.Row="0"
+                                Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <StackPanel Spacing="8">
+                                <!-- Header: #Id, ReasonDisplay, Status Badge, Actions -->
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding SelectedNote.Id, FallbackValue=0, StringFormat='#{0}'}"
+                                               FontSize="14"
+                                               FontWeight="Bold"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center"/>
+
+                                    <Border Grid.Column="1"
+                                            Background="{DynamicResource AccentSubtleBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedNote.ReasonDisplay, FallbackValue=''}"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentTextBrush}"/>
+                                    </Border>
+
+                                    <Border Grid.Column="2"
+                                            Classes.status-open="{Binding SelectedNote.IsOpen, FallbackValue=False}"
+                                            Classes.status-received="{Binding SelectedNote.IsReceived, FallbackValue=False}"
+                                            Classes.status-closed="{Binding SelectedNote.IsClosed, FallbackValue=False}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedNote.Status, FallbackValue=''}"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   FontFamily="{StaticResource MonoFontFamily}"/>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Content="Mark received"
+                                                Command="{Binding MarkReceivedCommand}"
+                                                CommandParameter="{Binding SelectedNote}"
+                                                IsVisible="{Binding SelectedNote.IsOpen, FallbackValue=False}"
+                                                Padding="8,4"
+                                                FontSize="11"/>
+                                        <Button Content="Close"
+                                                Command="{Binding CloseNoteCommand}"
+                                                CommandParameter="{Binding SelectedNote}"
+                                                IsVisible="{Binding !SelectedNote.IsClosed, FallbackValue=False}"
+                                                Padding="8,4"
+                                                FontSize="11"/>
+                                        <Button Content="Reopen"
+                                                Command="{Binding ReopenNoteCommand}"
+                                                CommandParameter="{Binding SelectedNote}"
+                                                IsVisible="{Binding !SelectedNote.IsOpen, FallbackValue=False}"
+                                                Padding="8,4"
+                                                FontSize="11"/>
+                                        <Button Content="Delete"
+                                                Foreground="{DynamicResource CriticalBrush}"
+                                                Padding="8,4"
+                                                FontSize="11">
+                                            <Button.Flyout>
+                                                <Flyout Placement="BottomEdgeAlignedRight">
+                                                    <StackPanel Spacing="8" Width="220" Margin="4">
+                                                        <TextBlock Text="Delete this dev note permanently?"
+                                                                   TextWrapping="Wrap"
+                                                                   FontSize="11"/>
+                                                        <Button Command="{Binding DeleteNoteCommand}"
+                                                                CommandParameter="{Binding SelectedNote}"
+                                                                Content="Confirm Delete"
+                                                                Background="{DynamicResource CriticalBrush}"
+                                                                Foreground="White"
+                                                                FontWeight="Bold"
+                                                                HorizontalAlignment="Right"
+                                                                Padding="10,4"
+                                                                FontSize="11"/>
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Metadata Lines -->
+                                <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Chat:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <SelectableTextBlock Text="{Binding SelectedNote.ChatDisplay, FallbackValue=''}"
+                                                             FontSize="11"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding SelectedNote.ChatType, FallbackValue=''}"
+                                                   IsVisible="{Binding SelectedNote.ChatType, FallbackValue=False, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                   FontSize="10"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Created:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="3"
+                                               Text="{Binding SelectedNote.CreatedDisplay, FallbackValue=''}"
+                                               FontSize="10"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="From:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <SelectableTextBlock Grid.Row="1" Grid.Column="1"
+                                                         Text="{Binding SelectedNote.RequesterDisplay, FallbackValue=''}"
+                                                         FontSize="11"
+                                                         Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Telegram:" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="3"
+                                               Text="{Binding SelectedNote.TelegramDisplay, FallbackValue=''}"
+                                               ToolTip.Tip="{Binding SelectedNote.TelegramDisplay, FallbackValue=''}"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Middle: Full Note Text + Replies -->
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10" Margin="0,0,4,0">
+                                <!-- Full Note Text -->
+                                <TextBox Text="{Binding SelectedNote.Text, FallbackValue='', Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="90"
+                                         FontSize="12"
+                                         Background="{DynamicResource CardBgBrush}"
+                                         BorderBrush="{DynamicResource BorderSubtleBrush}"/>
+
+                                <!-- Replies List -->
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="REPLIES"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}"/>
+
+                                    <ItemsControl ItemsSource="{Binding SelectedNote.Replies}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:DevNoteReplyRow">
+                                                <Border Background="{DynamicResource CardBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="8,6"
+                                                        Margin="0,0,0,6">
+                                                    <StackPanel Spacing="4">
+                                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding CreatedAt}"
+                                                                       FontSize="9"
+                                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       VerticalAlignment="Center"/>
+                                                            <Border Grid.Column="1"
+                                                                    Background="{DynamicResource AccentSubtleBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,1"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding ModeDisplay}"
+                                                                           FontSize="9"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="3"
+                                                                       Text="{Binding StateDisplay}"
+                                                                       FontSize="9"
+                                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <SelectableTextBlock Text="{Binding Text}"
+                                                                             FontSize="11"
+                                                                             TextWrapping="Wrap"
+                                                                             Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Reply Box -->
+                        <Border Grid.Row="2"
+                                Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="REPLY TO NOX"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AccentTextBrush}"/>
+
+                                <TextBox Text="{Binding ReplyText, Mode=TwoWay}"
+                                         PlaceholderText="Write a reply to Nox..."
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="64"
+                                         MaxHeight="140"
+                                         FontSize="12"/>
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="12" LineSpacing="4" VerticalAlignment="Center">
+                                        <RadioButton GroupName="DevNoteReplyMode"
+                                                     Content="Add to its next turn"
+                                                     IsChecked="{Binding ReplyWake, Mode=TwoWay, Converter={x:Static tabs:DevNotesTabView.InvertBoolConverter}}"
+                                                     FontSize="11"/>
+                                        <RadioButton GroupName="DevNoteReplyMode"
+                                                     Content="Wake Nox in that chat now"
+                                                     IsChecked="{Binding ReplyWake, Mode=TwoWay}"
+                                                     FontSize="11"/>
+                                        <CheckBox Content="Close after replying"
+                                                  IsChecked="{Binding ReplyAndClose, Mode=TwoWay}"
+                                                  FontSize="11"/>
+                                    </WrapPanel>
+
+                                    <Button Grid.Column="1"
+                                            Command="{Binding SendReplyCommand}"
+                                            Content="Send"
+                                            Padding="14,5"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Panel>
+            </Border>
+        </Grid>
+
+        <!-- Bottom Status Line -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,6">
+            <TextBlock Text="{Binding StatusMessage}"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding StatusMessage}"/>
+        </Border>
+    </Grid>
+</UserControl>

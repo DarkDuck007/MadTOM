@@ -137,8 +137,8 @@
                     <tabs:ActiveJobsTabView DataContext="{Binding ActiveJobsTab}"/>
                 </TabItem>
 
-                <!-- Tab 7: Raw Logs & API Calls -->
-                <TabItem Header="📜 Raw Logs &amp; API" FontSize="12" Content="{Binding RawLogsApiTab}">
+                <!-- Tab 7: Debug -->
+                <TabItem Header="🐞 Debug" FontSize="12" Content="{Binding RawLogsApiTab}">
                     <TabItem.ContentTemplate>
                         <DataTemplate x:DataType="vm:RawLogsApiTabViewModel">
                             <tabs:RawLogsApiTabView/>

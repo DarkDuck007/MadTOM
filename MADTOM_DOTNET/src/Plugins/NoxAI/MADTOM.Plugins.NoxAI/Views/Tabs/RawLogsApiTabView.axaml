@@ -678,6 +678,11 @@
                     </Border>
                 </Grid>
             </TabItem>
+
+            <!-- Sub-Tab 4: Dev Notes -->
+            <TabItem Header="{Binding DevNotes.TabHeader}" FontSize="11">
+                <tabs:DevNotesTabView DataContext="{Binding DevNotes}"/>
+            </TabItem>
         </TabControl>
         <shared:UniversalModalControl x:Name="ImagePreviewModal" Grid.RowSpan="2"
                                       Title="Image preview" Icon="▧" Focusable="True" DismissOnBackdropClick="True">

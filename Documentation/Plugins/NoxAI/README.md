@@ -93,8 +93,8 @@ Monitors in-flight and historical background sub-agent jobs:
 - **Job Statuses**: Tracks lifecycle states: `queued`, `running`, `completed`, `failed`, `cancelled`, and `interrupted`.
 - **Operator Controls**: View execution duration, error logs, queued vs. active counters, and retry failed jobs.
 
-### Workspace 7: 📜 Raw Logs & API (`RawLogsApiTabView`)
-Comprehensive diagnostic logging, API payload interception, and chat trace inspection organized into three sub-tabs:
+### Workspace 7: 🐞 Debug (`RawLogsApiTabView`)
+Diagnostic logging, API payload interception, chat trace inspection and developer notes from Nox, organized into four sub-tabs:
 
 #### Sub-Tab 1: 📜 Bot Logs (Virtual Zstd)
 - **Virtual Log View**: Embedded `VirtualLogViewControl` rendering monotonic log sequence numbers directly from zstd-compressed in-memory client cache.
@@ -123,6 +123,12 @@ Comprehensive diagnostic logging, API payload interception, and chat trace inspe
 - **Execution Trace Inspection**: Inspect exact API calls, RAG queries, tool invocations, and action dispatches triggered by each specific message turn.
 - **Prompt Evolution**: Compares initial bootstrap system prompts with turn-by-turn step-revised prompt snapshots.
 - **Authoritative Specification**: For complete protobuf schema, trace context propagation, and WAL recovery specifications, refer to [Chats Backend Specification](chats-backend-proposal.md).
+
+#### Sub-Tab 4: 📨 Dev Notes
+- Notes Nox sends to the developer with its `message_dev` tool (free-form reason: bug, user_message, request, ...), via `ListDevNotes` / `DevNoteAction`. Each note is also pinged to one Telegram recipient (`dev_notes.telegram_recipient_id`).
+- Status filter (open / received / closed / all) with counts; the sub-tab header shows the open count. Mark received, close, reopen, delete.
+- **Reply**: *Add to its next turn* stores the reply for Nox's next turn in that chat; *Wake Nox in that chat now* starts a turn immediately. Each reply shows whether Nox has seen it. Studio notes (chat 0) take next-turn replies only.
+- Polls every 60 s while the sub-tab is visible.
 
 ---
 

@@ -217,6 +217,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     public LogChunkCache LogCache => _logCache;
     public NoxApiCallChunkCache ApiCache => _apiCache;
     public NoxChatExplorerCache ChatCache => _chatCache;
+    public DevNotesTabViewModel DevNotes { get; }
 
     public ObservableCollection<RawApiCallItemModel> RecentApiCalls { get; } = new();
 
@@ -251,6 +252,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         _logCache = logCache;
         _apiCache = apiCache;
         _chatCache = chatCache ?? new NoxChatExplorerCache();
+        DevNotes = new DevNotesTabViewModel(_nodeManager);
         InitializeSearch();
         SelectedNode = _nodeManager.Nodes.FirstOrDefault();
     }
@@ -308,6 +310,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         FilteredApiCalls.Clear();
         SelectedApiCall = null;
         ResetChatsState();
+        DevNotes.SelectedNode = value;
 
         if (value != null)
         {
@@ -562,18 +565,25 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     partial void OnIsTabActiveChanged(bool value)
     {
         UpdateChatsActivity();
+        UpdateDevNotesActivity();
         if (value && SelectedApiCall != null) EnsureDetailsLoaded(SelectedApiCall);
     }
 
     partial void OnSelectedSubViewIndexChanged(int value)
     {
         UpdateChatsActivity();
+        UpdateDevNotesActivity();
         if (value == 1 && SelectedApiCall != null) EnsureDetailsLoaded(SelectedApiCall);
     }
 
     private void UpdateChatsActivity()
     {
         OnChatsViewActivityChanged();
+    }
+
+    private void UpdateDevNotesActivity()
+    {
+        DevNotes.IsActive = IsTabActive && SelectedSubViewIndex == 3;
     }
 
     public void EnsureDetailsLoaded(RawApiCallItemModel item)
@@ -1317,5 +1327,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         CancelLogSearch();
         _filterTimer?.Stop();
         StopLogStream();
+        DevNotes.IsActive = false;
+        DevNotes.Dispose();
     }
 }

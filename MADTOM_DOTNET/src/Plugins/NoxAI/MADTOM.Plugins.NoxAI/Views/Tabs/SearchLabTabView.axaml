@@ -452,7 +452,7 @@
                                         IsVisible="{Binding HasChatPicker}"
                                         Padding="6,4"
                                         FontSize="10"
-                                        ToolTip.Tip="Fill from the chat selected in Raw Logs &amp; API"/>
+                                        ToolTip.Tip="Fill from the chat selected in Debug"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                 <TextBlock Text="Last N:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>

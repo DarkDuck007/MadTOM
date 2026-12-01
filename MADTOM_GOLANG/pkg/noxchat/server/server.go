@@ -864,6 +864,32 @@ func (s *Server) BanAction(ctx context.Context, req *madtomv1.NoxBanActionReques
 	return &resp, nil
 }
 
+// Dev notes (Nox → developer messages; Studio Debug → Dev Notes)
+
+func (s *Server) ListDevNotes(ctx context.Context, req *madtomv1.NoxListDevNotesRequest) (*madtomv1.NoxListDevNotesResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("list_dev_notes", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxListDevNotesResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
+func (s *Server) DevNoteAction(ctx context.Context, req *madtomv1.NoxDevNoteActionRequest) (*madtomv1.NoxDevNoteActionResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("dev_note_action", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxDevNoteActionResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
 // Memory merge proposals (Studio review of one-profile-per-person merges)
 
 func (s *Server) ListMemoryMerges(ctx context.Context, req *madtomv1.NoxMemoryMergeListRequest) (*madtomv1.NoxMemoryMergeListResponse, error) {

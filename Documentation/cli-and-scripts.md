@@ -679,7 +679,7 @@ cd MADTOM_GOLANG && go run ./cmd/noxchat-probe -listen :50055 -node-id dev-probe
 
 ### 11. `MADTOM.Plugins.NoxAI.App` — Standalone NOX AI Control Center
 
-A standalone, focused desktop control center packaging the NOX AI plugin directly without the full MADTOM Studio shell. Provides dedicated access to all 7 workspaces: Telemetry & Usage, Direct Chat, Memories & RAG (including User Profiles & Avatars), Stickers & GIFs, Images, Active Jobs, and Raw Logs & API (with server-side retained log search, correlated chat trace inspection, and BiDi HarfBuzz typography).
+A standalone, focused desktop control center packaging the NOX AI plugin directly without the full MADTOM Studio shell. Provides dedicated access to all 7 workspaces: Telemetry & Usage, Direct Chat, Memories & RAG (including User Profiles & Avatars), Stickers & GIFs, Images, Active Jobs, and Debug (with server-side retained log search, correlated chat trace inspection, Dev Notes from Nox, and BiDi HarfBuzz typography).
 
 - **Technology**: Avalonia UI (.NET 11)
 - **Executable**: `MADTOM_DOTNET/publish/{OS_arch}/MADTOM.Plugins.NoxAI.App/MADTOM.Plugins.NoxAI.App`
