@@ -26,6 +26,8 @@ public sealed class ChannelRow
     public IReadOnlyList<string> BotRights { get; init; } = Array.Empty<string>();
     public bool ChatWhenCalled { get; init; }
     public bool CommandPosts { get; init; }
+    public bool Sandbox { get; init; }
+    public bool Studios { get; init; }
     public string Brief { get; init; } = string.Empty;
     public string BriefBy { get; init; } = string.Empty;
     public uint PostsToday { get; init; }
@@ -76,6 +78,12 @@ public sealed class ChannelRow
     public string CommandPostsButtonText =>
         $"/nox posts: {(CommandPosts ? "on" : "off")}";
 
+    public string SandboxButtonText =>
+        $"Sandbox: {(Sandbox ? "on" : "off")}";
+
+    public string StudiosButtonText =>
+        $"Studios: {(Studios ? "on" : "off")}";
+
     public string UpdatedAtDisplay => ChannelsTabViewModel.LocalTime(UpdatedAt);
 
     public static ChannelRow FromProto(NoxChannel? p)
@@ -93,6 +101,8 @@ public sealed class ChannelRow
             BotRights = p.BotRights.Where(r => r != null).ToList(),
             ChatWhenCalled = p.ChatWhenCalled,
             CommandPosts = p.CommandPosts,
+            Sandbox = p.Sandbox,
+            Studios = p.Studios,
             Brief = p.Brief ?? string.Empty,
             BriefBy = p.BriefBy ?? string.Empty,
             PostsToday = p.PostsToday,
@@ -236,10 +246,85 @@ public sealed class ChannelLogRow
     }
 }
 
+public sealed class ChannelSpaceQuotaRow
+{
+    public string Kind { get; init; } = string.Empty;
+    public string Window { get; init; } = string.Empty;
+    public int Left { get; init; }
+
+    public string Display => $"{Kind} · {Window} · {Left}";
+
+    public static ChannelSpaceQuotaRow FromProto(NoxChannelSpaceQuota? p)
+    {
+        if (p == null) return new ChannelSpaceQuotaRow();
+
+        return new ChannelSpaceQuotaRow
+        {
+            Kind = p.Kind ?? string.Empty,
+            Window = p.Window ?? string.Empty,
+            Left = p.Left
+        };
+    }
+}
+
+public sealed class ChannelSpaceJobRow
+{
+    public string Kind { get; init; } = string.Empty;
+    public string JobId { get; init; } = string.Empty;
+    public long RequesterUserId { get; init; }
+    public string Status { get; init; } = string.Empty;
+    public string CreatedAt { get; init; } = string.Empty;
+    public string Error { get; init; } = string.Empty;
+    public long FromDm { get; init; }
+
+    public string CreatedAtDisplay => ChannelsTabViewModel.LocalTime(CreatedAt);
+
+    public string OriginDisplay =>
+        FromDm != 0
+            ? $"from DM {FromDm.ToString(CultureInfo.InvariantCulture)}"
+            : "in channel";
+
+    public string Header =>
+        string.Join(" ", new[] { Kind, JobId, Status, CreatedAtDisplay }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    public string Detail
+    {
+        get
+        {
+            var parts = new List<string>(3)
+            {
+                OriginDisplay,
+                $"requester {RequesterUserId.ToString(CultureInfo.InvariantCulture)}"
+            };
+            if (!string.IsNullOrWhiteSpace(Error))
+                parts.Add("error: " + Error);
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public static ChannelSpaceJobRow FromProto(NoxChannelSpaceJob? p)
+    {
+        if (p == null) return new ChannelSpaceJobRow();
+
+        return new ChannelSpaceJobRow
+        {
+            Kind = p.Kind ?? string.Empty,
+            JobId = p.JobId ?? string.Empty,
+            RequesterUserId = p.RequesterUserId,
+            Status = p.Status ?? string.Empty,
+            CreatedAt = p.CreatedAt ?? string.Empty,
+            Error = p.Error ?? string.Empty,
+            FromDm = p.FromDm
+        };
+    }
+}
+
 public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
 {
     private const uint DefaultRecentPosts = 20;
     private const uint DefaultLogPageLimit = 50;
+    private const uint DefaultSpaceLimit = 20;
     private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(60);
 
     private readonly NoxNodeManager _nodeManager;
@@ -265,6 +350,16 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
     public ObservableCollection<ChannelLogRow> LogEntries { get; } = new();
     [ObservableProperty] private bool _logHasMore;
     [ObservableProperty] private uint _logTotal;
+
+    [ObservableProperty] private string _spaceSwitchesText = string.Empty;
+    [ObservableProperty] private string _spaceWorkspaceText = string.Empty;
+    [ObservableProperty] private string _spaceSandboxText = string.Empty;
+    [ObservableProperty] private string _spaceSandboxError = string.Empty;
+    [ObservableProperty] private string _spaceStatusMessage = string.Empty;
+
+    public ObservableCollection<ChannelSpaceQuotaRow> SpaceQuotas { get; } = new();
+    public ObservableCollection<ChannelSpaceJobRow> SpaceJobs { get; } = new();
+    public ObservableCollection<ChannelLogRow> SpaceActions { get; } = new();
 
     [ObservableProperty] private string _briefDraft = string.Empty;
 
@@ -299,6 +394,65 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
             : iso;
     }
 
+    public static string FormatBytes(long bytes)
+    {
+        if (bytes < 0) bytes = 0;
+        if (bytes < 1024) return $"{bytes} B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return $"{kb.ToString("0.0", CultureInfo.InvariantCulture)} KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024) return $"{mb.ToString("0.0", CultureInfo.InvariantCulture)} MB";
+        double gb = mb / 1024.0;
+        return $"{gb.ToString("0.0", CultureInfo.InvariantCulture)} GB";
+    }
+
+    public static string FormatWorkspace(NoxChannelSpaceWorkspace? ws)
+    {
+        if (ws == null) return "0 B (no limit) · 0 images · 0 documents · 0 files";
+        string limit = ws.LimitBytes > 0 ? $"of {FormatBytes(ws.LimitBytes)}" : "(no limit)";
+        return $"{FormatBytes(ws.Bytes)} {limit} · {ws.Images} images · {ws.Documents} documents · {ws.Files} files";
+    }
+
+    public static string FormatSandbox(NoxChannelSpaceSandbox? sb)
+    {
+        if (sb == null || !sb.Allowed) return "off";
+
+        var parts = new List<string>(4)
+        {
+            string.IsNullOrWhiteSpace(sb.State) ? "unknown" : sb.State
+        };
+
+        string disk = sb.DiskQuotaBytes > 0
+            ? $"disk {FormatBytes(sb.DiskUsedBytes)} / {FormatBytes(sb.DiskQuotaBytes)}"
+            : $"disk {FormatBytes(sb.DiskUsedBytes)}";
+        parts.Add(disk);
+
+        string cpuUsed = sb.CpuSecondsToday.ToString("0.#", CultureInfo.InvariantCulture);
+        string cpu = sb.CpuBudgetSeconds > 0
+            ? $"CPU {cpuUsed}s / {sb.CpuBudgetSeconds.ToString(CultureInfo.InvariantCulture)}s"
+            : $"CPU {cpuUsed}s";
+        parts.Add(cpu);
+
+        if (!string.IsNullOrWhiteSpace(sb.LastUsed))
+        {
+            parts.Add($"last used {LocalTime(sb.LastUsed)}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private void ClearSpaceUi()
+    {
+        SpaceSwitchesText = string.Empty;
+        SpaceWorkspaceText = string.Empty;
+        SpaceSandboxText = string.Empty;
+        SpaceSandboxError = string.Empty;
+        SpaceStatusMessage = string.Empty;
+        SpaceQuotas.Clear();
+        SpaceJobs.Clear();
+        SpaceActions.Clear();
+    }
+
     partial void OnSelectedNodeChanged(NoxNodeModel? value)
     {
         Interlocked.Increment(ref _refreshGeneration);
@@ -317,6 +471,7 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
                 LogEntries.Clear();
                 LogHasMore = false;
                 LogTotal = 0;
+                ClearSpaceUi();
                 BriefDraft = string.Empty;
                 StatusMessage = string.Empty;
             }
@@ -359,6 +514,7 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
                 LogEntries.Clear();
                 LogHasMore = false;
                 LogTotal = 0;
+                ClearSpaceUi();
                 BriefDraft = string.Empty;
             });
             return;
@@ -424,6 +580,7 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
                         _logNextBeforeId = 0;
                         LogHasMore = false;
                         LogTotal = 0;
+                        ClearSpaceUi();
                         BriefDraft = string.Empty;
                     }
 
@@ -540,6 +697,8 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
                 LogHasMore = logRes.NextBeforeId != 0;
                 LogTotal = logRes.Total;
             });
+
+            await LoadChannelSpaceCoreAsync(client, node, channel, refreshGeneration, detailGen, clearStatusOnSuccess: false);
         }
         catch (RpcException ex)
         {
@@ -553,6 +712,114 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
             if (detailGen == _detailGeneration && refreshGeneration == _refreshGeneration && ReferenceEquals(node, SelectedNode))
             {
                 await DispatchUiAsync(() => StatusMessage = ex.Message);
+            }
+        }
+    }
+
+    private async Task LoadChannelSpaceCoreAsync(
+        NoxChatControlService.NoxChatControlServiceClient client,
+        NoxNodeModel node,
+        ChannelRow channel,
+        int refreshGeneration,
+        int detailGen,
+        bool clearStatusOnSuccess)
+    {
+        var spaceRes = await client.GetChannelSpaceAsync(new NoxGetChannelSpaceRequest
+        {
+            NodeId = node.Id,
+            ChannelId = channel.ChannelId,
+            Limit = DefaultSpaceLimit
+        }).ResponseAsync;
+
+        if (detailGen != _detailGeneration || refreshGeneration != _refreshGeneration || !ReferenceEquals(node, SelectedNode))
+            return;
+
+        if (!string.IsNullOrWhiteSpace(spaceRes.Error))
+        {
+            await DispatchUiAsync(() =>
+            {
+                if (detailGen != _detailGeneration || refreshGeneration != _refreshGeneration || !ReferenceEquals(node, SelectedNode))
+                    return;
+
+                ClearSpaceUi();
+                SpaceStatusMessage = spaceRes.Error;
+                StatusMessage = spaceRes.Error;
+            });
+            return;
+        }
+
+        string switchesText = $"Sandbox: {(spaceRes.SandboxOn ? "on" : "off")} · Studios: {(spaceRes.StudiosOn ? "on" : "off")}";
+        string workspaceText = FormatWorkspace(spaceRes.Workspace);
+        string sandboxText = FormatSandbox(spaceRes.Sandbox);
+        string sandboxError = spaceRes.Sandbox?.Error ?? string.Empty;
+        var quotas = spaceRes.QuotaLeft.Select(ChannelSpaceQuotaRow.FromProto).ToList();
+        var jobs = spaceRes.Jobs.Select(ChannelSpaceJobRow.FromProto).ToList();
+        var actions = spaceRes.Actions.Select(ChannelLogRow.FromProto).ToList();
+
+        await DispatchUiAsync(() =>
+        {
+            if (detailGen != _detailGeneration || refreshGeneration != _refreshGeneration || !ReferenceEquals(node, SelectedNode))
+                return;
+
+            SpaceSwitchesText = switchesText;
+            SpaceWorkspaceText = workspaceText;
+            SpaceSandboxText = sandboxText;
+            SpaceSandboxError = sandboxError;
+            SpaceStatusMessage = string.Empty;
+            if (clearStatusOnSuccess)
+            {
+                StatusMessage = string.Empty;
+            }
+
+            SpaceQuotas.Clear();
+            foreach (var q in quotas) SpaceQuotas.Add(q);
+
+            SpaceJobs.Clear();
+            foreach (var j in jobs) SpaceJobs.Add(j);
+
+            SpaceActions.Clear();
+            foreach (var a in actions) SpaceActions.Add(a);
+        });
+    }
+
+    [RelayCommand]
+    public async Task RefreshSpaceAsync()
+    {
+        var node = SelectedNode;
+        var channel = SelectedChannel;
+        if (node == null || channel == null) return;
+
+        int refreshGen = _refreshGeneration;
+        int detailGen = _detailGeneration;
+
+        try
+        {
+            var client = _nodeManager.GetClient(node);
+            await LoadChannelSpaceCoreAsync(client, node, channel, refreshGen, detailGen, clearStatusOnSuccess: true);
+        }
+        catch (RpcException ex)
+        {
+            if (refreshGen == _refreshGeneration && detailGen == _detailGeneration && ReferenceEquals(node, SelectedNode))
+            {
+                string err = FormatRpcError(ex);
+                await DispatchUiAsync(() =>
+                {
+                    ClearSpaceUi();
+                    SpaceStatusMessage = err;
+                    StatusMessage = err;
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            if (refreshGen == _refreshGeneration && detailGen == _detailGeneration && ReferenceEquals(node, SelectedNode))
+            {
+                await DispatchUiAsync(() =>
+                {
+                    ClearSpaceUi();
+                    SpaceStatusMessage = ex.Message;
+                    StatusMessage = ex.Message;
+                });
             }
         }
     }
@@ -664,6 +931,48 @@ public sealed partial class ChannelsTabViewModel : ObservableObject, IDisposable
                 Enabled = !channel.CommandPosts
             },
             "Failed to update /nox posts setting.");
+    }
+
+    [RelayCommand]
+    public async Task ToggleSandboxAsync()
+    {
+        var channel = SelectedChannel;
+        if (channel == null) return;
+
+        var node = SelectedNode;
+        if (node == null) return;
+
+        await RunAdminActionAsync(
+            node,
+            new NoxChannelAdminActionRequest
+            {
+                NodeId = node.Id,
+                ChannelId = channel.ChannelId,
+                Action = "sandbox",
+                Enabled = !channel.Sandbox
+            },
+            "Failed to update sandbox setting.");
+    }
+
+    [RelayCommand]
+    public async Task ToggleStudiosAsync()
+    {
+        var channel = SelectedChannel;
+        if (channel == null) return;
+
+        var node = SelectedNode;
+        if (node == null) return;
+
+        await RunAdminActionAsync(
+            node,
+            new NoxChannelAdminActionRequest
+            {
+                NodeId = node.Id,
+                ChannelId = channel.ChannelId,
+                Action = "studios",
+                Enabled = !channel.Studios
+            },
+            "Failed to update studios setting.");
     }
 
     [RelayCommand]

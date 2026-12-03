@@ -208,6 +208,56 @@ unchanged, so this test uses the real cap rather than a lowered one; the unit te
 2. Press an open draft's button after the restart.
    - It still works (drafts live in SQLite).
 
+## 12. Channel spaces (sandbox, studios, workspace from the DM)
+1. As E in DM: "What can you do with my channel?".
+   - Nox knows E manages the channel and names its channel_id (the `[CHANNEL]`/context line).
+   - As S in DM: Nox shows no channel space and refuses a `channel_id` if asked to use one.
+2. As E in DM: "In the channel's sandbox, write hello.txt with 'hi' into /data/outbox and export it".
+   - Studio → Space: the action `space/sandbox_run/done`, actor `user:<E>`. The VM appears under the channel.
+   - E's own sandbox (`sandbox_manage status` in DM, without channel_id) has no hello.txt.
+3. As E: "Make an image of a cat for the channel" (in the channel's space).
+   - The progress and the result arrive **in E's DM**, prefixed with the channel's space; nothing is posted.
+   - Studio → Space → Jobs: the job shows "from DM <E>", requester E. E's image quota drops, not the channel's.
+4. In the channel: "Nox, draw a dog".
+   - The image job runs in the channel; Space → Jobs shows "in channel", requester = the channel id.
+   - Repeat until the per-user image limit hits: the channel is refused ("quota") while E can still make
+     images in DM. Nothing about quotas is posted in the channel.
+5. As E: reply in DM "send me that cat image" (after step 3).
+   - Nox attaches the channel's IMG- in the DM (reply-window lookup). After `reply_window_minutes` it can't.
+6. Restart noxchat while a DM-started channel job runs (a long document).
+   - Its result still arrives in E's DM (space_jobs route).
+
+### Transfers
+7. As E: send a photo and a PDF to Nox in DM, then "copy both into my channel's workspace".
+   - `transfer_files` → two new handles in the channel; Log/Space: `transfer/done`, `2 file(s) dm→<channel>`.
+8. "Copy the channel's hello.txt from its sandbox to my DM" and "put the PDF into the channel's sandbox inbox".
+   - A FILE- arrives in the DM; `ls /data/inbox` in the channel's VM shows the PDF.
+9. Ask for 11 files at once → refused (max_files). Ask for a missing handle together with a real one →
+   `transfer/partial`, the missing one listed as skipped.
+10. As V (no post right) and as S: "copy my photo to the channel" → refused, nothing copied, no log row of theirs.
+
+### Owner switches
+11. As O in `/channels`: switch **Sandbox** off.
+    - E asks for the channel's sandbox → "The owner of … turned its sandbox off". The workspace copy still works.
+    - In the channel: "Nox, run python to add 2+2" → no sandbox use.
+    - Studio shows "Sandbox: off". Turn it back on from Studio (Space or settings) → the panel reflects it.
+12. Same for **Studios**: image/document requests in the channel's space are refused; DM-only work isn't.
+13. As E in `/channels`: the switch buttons aren't there; asking Nox to switch them → "Only the channel's owner".
+
+### Media drafts
+14. As E: "Draft a post with the cat image and the dog image, caption 'Two friends'".
+    - E's DM shows the album with the caption, then the card "Draft post with 2 file(s) above" + buttons.
+    - Press Post: the channel gets one album with the caption. Posts today +1 (not +2).
+15. Draft with a PDF and a photo together → refused ("Documents can't share a post"). A caption over 1024
+    characters with a file → refused. A single GIF posts as an animation.
+16. Delete the source image from the workspace after drafting, then press Post → it still posts (file id reuse).
+
+## 13. Studio → Space
+1. Select the channel → Space tab: switches, workspace usage, sandbox VM state/disk/CPU, quota left, jobs (DM or
+   channel), and transfer/space actions.
+2. With the sandbox off, "Sandbox VM: off" and no VM lookup error.
+3. Node offline → the Space tab shows the error, other tabs unaffected.
+
 ## What to collect for any failure
 - Time, chat id, message ids.
 - `journalctl -u noxchat --since "-10 min"`.

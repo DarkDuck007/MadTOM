@@ -20,10 +20,12 @@ public class ChannelsTabTests
     {
         public List<NoxChannel> Channels { get; } = new();
         public Dictionary<long, NoxGetChannelResponse> Details { get; } = new();
+        public Dictionary<long, NoxGetChannelSpaceResponse> Spaces { get; } = new();
         public List<NoxChannelLogEntry> Log { get; } = new();
         public List<NoxChannelAdminActionRequest> Actions { get; } = new();
         public List<NoxGetChannelRequest> DetailRequests { get; } = new();
         public List<NoxListChannelLogRequest> LogRequests { get; } = new();
+        public List<NoxGetChannelSpaceRequest> SpaceRequests { get; } = new();
         public int ListCalls { get; private set; }
         public string? ActionError { get; set; }
         public bool Fail { get; set; }
@@ -79,6 +81,8 @@ public class ChannelsTabTests
             {
                 case "chat_when_called": ch.ChatWhenCalled = request.Enabled; break;
                 case "command_posts": ch.CommandPosts = request.Enabled; break;
+                case "sandbox": ch.Sandbox = request.Enabled; break;
+                case "studios": ch.Studios = request.Enabled; break;
                 case "set_brief": ch.Brief = request.Text; ch.BriefBy = "studio"; break;
                 case "discard_draft":
                     var d = Details[ch.ChannelId];
@@ -88,6 +92,22 @@ public class ChannelsTabTests
                     break;
             }
             return Call(new NoxChannelAdminActionResponse { Ok = true });
+        }
+
+        public override AsyncUnaryCall<NoxGetChannelSpaceResponse> GetChannelSpaceAsync(NoxGetChannelSpaceRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+        {
+            SpaceRequests.Add(request);
+            if (Spaces.TryGetValue(request.ChannelId, out var s)) return Call(s.Clone());
+            var ch = Channels.FirstOrDefault(c => c.ChannelId == request.ChannelId);
+            return Call(new NoxGetChannelSpaceResponse
+            {
+                ChannelId = request.ChannelId,
+                SandboxOn = ch?.Sandbox ?? false,
+                StudiosOn = ch?.Studios ?? false,
+                Workspace = new NoxChannelSpaceWorkspace(),
+                Sandbox = new NoxChannelSpaceSandbox { Allowed = ch?.Sandbox ?? false }
+            });
         }
     }
 
@@ -288,5 +308,161 @@ public class ChannelsTabTests
         client.Fail = true;
         await vm.RefreshAsync();
         Assert.Equal("Channels unavailable: bridge down", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task SelectingAChannel_LoadsSpace_AndFormatsFields()
+    {
+        var space = new NoxGetChannelSpaceResponse
+        {
+            ChannelId = C1,
+            SandboxOn = true,
+            StudiosOn = false,
+            Workspace = new NoxChannelSpaceWorkspace
+            {
+                Bytes = 12_897_484, // ~12.3 MB
+                LimitBytes = 1_073_741_824, // 1.0 GB
+                Images = 3,
+                Documents = 2,
+                Files = 1
+            },
+            Sandbox = new NoxChannelSpaceSandbox
+            {
+                Allowed = true,
+                State = "running",
+                DiskUsedBytes = 268_435_456, // 256.0 MB
+                DiskQuotaBytes = 2_147_483_648, // 2.0 GB
+                CpuSecondsToday = 12.5,
+                CpuBudgetSeconds = 300,
+                LastUsed = "2026-12-03T10:00:00Z",
+                Error = "minor probe warning"
+            }
+        };
+        space.QuotaLeft.Add(new NoxChannelSpaceQuota { Kind = "image_ai", Window = "daily", Left = 5 });
+        space.Jobs.Add(new NoxChannelSpaceJob
+        {
+            Kind = "image",
+            JobId = "job-42",
+            RequesterUserId = 701,
+            Status = "completed",
+            CreatedAt = "2026-12-03T10:00:00Z",
+            FromDm = 555
+        });
+        space.Jobs.Add(new NoxChannelSpaceJob
+        {
+            Kind = "document",
+            JobId = "job-43",
+            RequesterUserId = 702,
+            Status = "failed",
+            CreatedAt = "2026-12-03T10:05:00Z",
+            Error = "timeout",
+            FromDm = 0
+        });
+        space.Actions.Add(new NoxChannelLogEntry
+        {
+            Id = 99,
+            ChannelId = C1,
+            At = "2026-12-03T10:06:00Z",
+            Actor = "user:701",
+            Action = "space/upload",
+            Status = "done",
+            Detail = "report.pdf"
+        });
+
+        var (vm, client, manager) = await Create(c => c.Spaces[C1] = space);
+        await using var __ = manager;
+
+        await Select(vm, C1);
+        for (int i = 0; i < 200 && vm.SpaceJobs.Count == 0; i++) await Task.Delay(10);
+
+        Assert.Equal(C1, client.SpaceRequests[^1].ChannelId);
+        Assert.Equal(20u, client.SpaceRequests[^1].Limit);
+        Assert.Equal("Sandbox: on · Studios: off", vm.SpaceSwitchesText);
+        Assert.Equal("12.3 MB of 1.0 GB · 3 images · 2 documents · 1 files", vm.SpaceWorkspaceText);
+        Assert.StartsWith("running · disk 256.0 MB / 2.0 GB · CPU 12.5s / 300s · last used ", vm.SpaceSandboxText);
+        Assert.Equal("minor probe warning", vm.SpaceSandboxError);
+        Assert.Equal(string.Empty, vm.SpaceStatusMessage);
+
+        Assert.Single(vm.SpaceQuotas);
+        Assert.Equal("image_ai · daily · 5", vm.SpaceQuotas[0].Display);
+
+        Assert.Equal(2, vm.SpaceJobs.Count);
+        Assert.StartsWith("image job-42 completed ", vm.SpaceJobs[0].Header);
+        Assert.Equal("from DM 555 · requester 701", vm.SpaceJobs[0].Detail);
+        Assert.StartsWith("document job-43 failed ", vm.SpaceJobs[1].Header);
+        Assert.Equal("in channel · requester 702 · error: timeout", vm.SpaceJobs[1].Detail);
+
+        Assert.Single(vm.SpaceActions);
+        Assert.Equal("space/upload by user:701", vm.SpaceActions[0].Summary);
+        Assert.Equal("report.pdf", vm.SpaceActions[0].Extra);
+
+        // Verify limit 0 -> no limit and sandbox Allowed = false -> "off" via RefreshSpaceAsync
+        client.Spaces[C1] = new NoxGetChannelSpaceResponse
+        {
+            ChannelId = C1,
+            SandboxOn = false,
+            StudiosOn = true,
+            Workspace = new NoxChannelSpaceWorkspace { Bytes = 512, LimitBytes = 0, Images = 1 },
+            Sandbox = new NoxChannelSpaceSandbox { Allowed = false }
+        };
+        await vm.RefreshSpaceAsync();
+        Assert.Equal("Sandbox: off · Studios: on", vm.SpaceSwitchesText);
+        Assert.Equal("512 B (no limit) · 1 images · 0 documents · 0 files", vm.SpaceWorkspaceText);
+        Assert.Equal("off", vm.SpaceSandboxText);
+        Assert.Empty(vm.SpaceJobs);
+    }
+
+    [Fact]
+    public async Task SpaceError_SetsStatusAndClearsLists()
+    {
+        var (vm, client, manager) = await Create(c =>
+        {
+            c.Spaces[C1] = new NoxGetChannelSpaceResponse { Error = "space unavailable" };
+        });
+        await using var __ = manager;
+
+        await Select(vm, C1);
+        for (int i = 0; i < 200 && string.IsNullOrEmpty(vm.SpaceStatusMessage); i++) await Task.Delay(10);
+
+        Assert.Equal("space unavailable", vm.SpaceStatusMessage);
+        Assert.Equal("space unavailable", vm.StatusMessage);
+        Assert.Empty(vm.SpaceQuotas);
+        Assert.Empty(vm.SpaceJobs);
+        Assert.Empty(vm.SpaceActions);
+    }
+
+    [Fact]
+    public async Task ToggleSandboxAndStudios_SendsAdminActions()
+    {
+        var (vm, client, manager) = await Create();
+        await using var __ = manager;
+
+        await vm.ToggleSandboxAsync(); // nothing selected: no-op
+        await vm.ToggleStudiosAsync();
+        Assert.Empty(client.Actions);
+
+        await Select(vm, C1);
+        Assert.False(vm.SelectedChannel!.Sandbox);
+        Assert.False(vm.SelectedChannel!.Studios);
+        Assert.Equal("Sandbox: off", vm.SelectedChannel.SandboxButtonText);
+        Assert.Equal("Studios: off", vm.SelectedChannel.StudiosButtonText);
+
+        await vm.ToggleSandboxAsync();
+        Assert.Equal(("sandbox", true, C1), (client.Actions[^1].Action, client.Actions[^1].Enabled, client.Actions[^1].ChannelId));
+        Assert.True(vm.SelectedChannel!.Sandbox);
+        Assert.Equal("Sandbox: on", vm.SelectedChannel.SandboxButtonText);
+
+        await vm.ToggleSandboxAsync();
+        Assert.Equal(("sandbox", false, C1), (client.Actions[^1].Action, client.Actions[^1].Enabled, client.Actions[^1].ChannelId));
+        Assert.False(vm.SelectedChannel!.Sandbox);
+
+        await vm.ToggleStudiosAsync();
+        Assert.Equal(("studios", true, C1), (client.Actions[^1].Action, client.Actions[^1].Enabled, client.Actions[^1].ChannelId));
+        Assert.True(vm.SelectedChannel!.Studios);
+        Assert.Equal("Studios: on", vm.SelectedChannel.StudiosButtonText);
+
+        await vm.ToggleStudiosAsync();
+        Assert.Equal(("studios", false, C1), (client.Actions[^1].Action, client.Actions[^1].Enabled, client.Actions[^1].ChannelId));
+        Assert.False(vm.SelectedChannel!.Studios);
     }
 }

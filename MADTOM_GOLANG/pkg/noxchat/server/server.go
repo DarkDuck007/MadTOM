@@ -990,6 +990,18 @@ func (s *Server) ChannelAdminAction(ctx context.Context, req *madtomv1.NoxChanne
 	return &resp, nil
 }
 
+func (s *Server) GetChannelSpace(ctx context.Context, req *madtomv1.NoxGetChannelSpaceRequest) (*madtomv1.NoxGetChannelSpaceResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("channels_space", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxGetChannelSpaceResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
 // Memory merge proposals (Studio review of one-profile-per-person merges)
 
 func (s *Server) ListMemoryMerges(ctx context.Context, req *madtomv1.NoxMemoryMergeListRequest) (*madtomv1.NoxMemoryMergeListResponse, error) {

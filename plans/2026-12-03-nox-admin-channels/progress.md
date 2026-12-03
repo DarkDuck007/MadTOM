@@ -30,7 +30,9 @@
   - [ ] Live test in a real channel: live-test.md
 - [ ] Stage C part 3, channel spaces (sandbox, studios, workspace, transfers, media drafts): stage-c-spaces.md
   - [x] Plan and decisions (quotas follow who asked)
-  - [ ] S1-S3 space switch and job delivery · [ ] S4 transfer_files · [ ] S5 media drafts · [ ] S6-S8 quotas, toggles, prompt · [ ] S9 Studio · [ ] tp1 + live test
+  - [x] S1-S3 space switch and job delivery (NoxChat 7df1efa) · [x] S4 transfer_files · [x] S5 media drafts · [x] S6-S8 quotas, toggles, prompt · [x] S9 Studio (NoxChat 6fa4569, 02753dd) · [ ] tp1 + live test (live-test.md §12-13)
+  - [x] Tests (mine): test_channel_spaces.py (19 tests), test_channel_transfer.py (12 tests); ChannelsTabTests.cs (+3, agy; 9 in all) ·
+    S4 implemented by codex gpt-6.2-sol against my tests; proto/Go by codex gpt-6.2-sol; Studio Space tab by agy
 - [ ] Stage C P4: cron/series posting, comment-thread replies, insights
 
 ## Log
@@ -91,3 +93,6 @@
     says the channel side has already answered.
   - tp1: 1093 passed. Failures were the 3 known audio tests plus test_workspace, which passed 14/14 when its
     file ran alone. Restarted.
+- 2026-12-03: Stage C part 3 (channel spaces) built: DM `channel_id` on sandbox/studio/workspace tools, DM job
+  routing (space_jobs), transfer_files, media drafts (an album counts once), owner sandbox/studios switches,
+  DM `[CHANNEL]` line, Studio → Channels → Space (GetChannelSpace). Local: 1139 passed, the 3 known audio fails.

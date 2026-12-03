@@ -105,6 +105,7 @@ const (
 	NoxChatControlService_GetChannel_FullMethodName                 = "/madtom.v1.NoxChatControlService/GetChannel"
 	NoxChatControlService_ListChannelLog_FullMethodName             = "/madtom.v1.NoxChatControlService/ListChannelLog"
 	NoxChatControlService_ChannelAdminAction_FullMethodName         = "/madtom.v1.NoxChatControlService/ChannelAdminAction"
+	NoxChatControlService_GetChannelSpace_FullMethodName            = "/madtom.v1.NoxChatControlService/GetChannelSpace"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -225,6 +226,7 @@ type NoxChatControlServiceClient interface {
 	GetChannel(ctx context.Context, in *NoxGetChannelRequest, opts ...grpc.CallOption) (*NoxGetChannelResponse, error)
 	ListChannelLog(ctx context.Context, in *NoxListChannelLogRequest, opts ...grpc.CallOption) (*NoxListChannelLogResponse, error)
 	ChannelAdminAction(ctx context.Context, in *NoxChannelAdminActionRequest, opts ...grpc.CallOption) (*NoxChannelAdminActionResponse, error)
+	GetChannelSpace(ctx context.Context, in *NoxGetChannelSpaceRequest, opts ...grpc.CallOption) (*NoxGetChannelSpaceResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -1122,6 +1124,16 @@ func (c *noxChatControlServiceClient) ChannelAdminAction(ctx context.Context, in
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) GetChannelSpace(ctx context.Context, in *NoxGetChannelSpaceRequest, opts ...grpc.CallOption) (*NoxGetChannelSpaceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxGetChannelSpaceResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_GetChannelSpace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1240,6 +1252,7 @@ type NoxChatControlServiceServer interface {
 	GetChannel(context.Context, *NoxGetChannelRequest) (*NoxGetChannelResponse, error)
 	ListChannelLog(context.Context, *NoxListChannelLogRequest) (*NoxListChannelLogResponse, error)
 	ChannelAdminAction(context.Context, *NoxChannelAdminActionRequest) (*NoxChannelAdminActionResponse, error)
+	GetChannelSpace(context.Context, *NoxGetChannelSpaceRequest) (*NoxGetChannelSpaceResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1507,6 +1520,9 @@ func (UnimplementedNoxChatControlServiceServer) ListChannelLog(context.Context, 
 }
 func (UnimplementedNoxChatControlServiceServer) ChannelAdminAction(context.Context, *NoxChannelAdminActionRequest) (*NoxChannelAdminActionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ChannelAdminAction not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) GetChannelSpace(context.Context, *NoxGetChannelSpaceRequest) (*NoxGetChannelSpaceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetChannelSpace not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -3056,6 +3072,24 @@ func _NoxChatControlService_ChannelAdminAction_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_GetChannelSpace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxGetChannelSpaceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).GetChannelSpace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_GetChannelSpace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).GetChannelSpace(ctx, req.(*NoxGetChannelSpaceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3394,6 +3428,10 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ChannelAdminAction",
 			Handler:    _NoxChatControlService_ChannelAdminAction_Handler,
+		},
+		{
+			MethodName: "GetChannelSpace",
+			Handler:    _NoxChatControlService_GetChannelSpace_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

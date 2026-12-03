@@ -142,6 +142,7 @@ service NoxChatControlService {
   rpc GetChannel(NoxGetChannelRequest) returns (NoxGetChannelResponse);
   rpc ListChannelLog(NoxListChannelLogRequest) returns (NoxListChannelLogResponse);
   rpc ChannelAdminAction(NoxChannelAdminActionRequest) returns (NoxChannelAdminActionResponse);
+  rpc GetChannelSpace(NoxGetChannelSpaceRequest) returns (NoxGetChannelSpaceResponse);
 }
 
 // ------------------------------------------------------------------------------
@@ -2067,6 +2068,8 @@ message NoxChannel {
   string created_at = 16;
   string updated_at = 17;
   string updated_by = 18;
+  bool sandbox = 19;              // owner switch: the channel's sandbox VM
+  bool studios = 20;              // owner switch: image/document studios
 }
 
 message NoxChannelPost {
@@ -2120,9 +2123,65 @@ message NoxListChannelLogResponse { repeated NoxChannelLogEntry entries = 1; int
 message NoxChannelAdminActionRequest {
   string node_id = 1;
   int64 channel_id = 2;
-  string action = 3;   // chat_when_called | command_posts (use enabled) | set_brief (use text) | discard_draft (use draft_id)
+  string action = 3;   // chat_when_called | command_posts | sandbox | studios (use enabled) | set_brief (use text) | discard_draft (use draft_id)
   bool enabled = 4;
   string text = 5;
   int64 draft_id = 6;
 }
 message NoxChannelAdminActionResponse { bool ok = 1; string error = 2; }
+
+message NoxChannelSpaceWorkspace {
+  int64 bytes = 1;
+  int64 image_bytes = 2;
+  uint32 images = 3;
+  int64 document_bytes = 4;
+  uint32 documents = 5;
+  int64 file_bytes = 6;
+  uint32 files = 7;
+  int64 limit_bytes = 8;
+}
+
+message NoxChannelSpaceSandbox {
+  bool allowed = 1;            // config allows it and the owner switch is on
+  string state = 2;            // VM state from nox-sandbox, "" when unknown
+  int64 disk_used_bytes = 3;
+  int64 disk_quota_bytes = 4;
+  string last_used = 5;        // RFC3339
+  double cpu_seconds_today = 6;
+  int64 cpu_budget_seconds = 7;
+  string error = 8;            // lookup error, "" if fine
+}
+
+message NoxChannelSpaceQuota {
+  string kind = 1;             // image_ai | image_pillow | document
+  string window = 2;
+  int32 left = 3;
+}
+
+message NoxChannelSpaceJob {
+  string kind = 1;             // image | document
+  string job_id = 2;
+  int64 requester_user_id = 3;
+  string status = 4;
+  string created_at = 5;
+  string error = 6;
+  int64 from_dm = 7;           // manager DM chat it reports to, 0 if started in the channel
+}
+
+message NoxGetChannelSpaceRequest {
+  string node_id = 1;
+  int64 channel_id = 2;
+  uint32 limit = 3;            // default 20, max 100
+}
+
+message NoxGetChannelSpaceResponse {
+  int64 channel_id = 1;
+  bool sandbox_on = 2;
+  bool studios_on = 3;
+  NoxChannelSpaceWorkspace workspace = 4;
+  NoxChannelSpaceSandbox sandbox = 5;
+  repeated NoxChannelSpaceQuota quota_left = 6;
+  repeated NoxChannelSpaceJob jobs = 7;      // newest first
+  repeated NoxChannelLogEntry actions = 8;   // transfer and space/<tool> actions, newest first
+  string error = 9;
+}

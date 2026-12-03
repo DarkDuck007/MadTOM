@@ -237,6 +237,34 @@ message NoxChannelAdminActionResponse { bool ok = 1; string error = 2; }
 
 Studio can't post: posting stays with the channel's admins and their DM buttons.
 
+### Channel spaces (stage C, S9)
+
+`NoxChannel` gains `bool sandbox = 19; bool studios = 20;` (owner switches). `ChannelAdminAction` also takes
+`action = sandbox | studios` with `enabled`.
+
+| Proto RPC | Python method | Timeout |
+|---|---|---|
+| `GetChannelSpace` | `channels_space` | 15 s |
+
+Request `{node_id, channel_id, limit}` (limit default 20, max 100). Response (snake_case JSON):
+
+```json
+{"channel_id": -1001234, "sandbox_on": true, "studios_on": true,
+ "workspace": {"bytes": 1200, "image_bytes": 1200, "images": 1, "document_bytes": 0, "documents": 0,
+               "file_bytes": 0, "files": 0, "limit_bytes": 1073741824},
+ "sandbox": {"allowed": true, "state": "hibernated", "disk_used_bytes": 10, "disk_quota_bytes": 100,
+             "last_used": "2026-12-03T10:00:00Z", "cpu_seconds_today": 1.5, "cpu_budget_seconds": 600, "error": ""},
+ "quota_left": [{"kind": "image_ai", "window": "hour", "left": 2}],
+ "jobs": [{"kind": "image", "job_id": "J-ab12", "requester_user_id": 702, "status": "done",
+           "created_at": "…", "error": "", "from_dm": 702}],
+ "actions": [{"id": 9, "at": "…", "actor": "user:702", "action": "transfer", "status": "done",
+              "detail": "2 file(s) dm→-1001234 (workspace)", "error": ""}],
+ "error": ""}
+```
+
+`quota_left` is the channel's own quota (its channel-turn work); `from_dm` is the DM a job reports to (0 = started
+in the channel). `actions` holds `transfer` and `space/<tool>` entries only.
+
 ## Config keys (config.yaml)
 `telegram.abuse_warnings`:
 - `enabled`
