@@ -166,6 +166,12 @@ unchanged, so this test uses the real cap rather than a lowered one; the unit te
    - Works with no channel id. With 2+ channels it should ask or require the channel.
 
 ## 8. Discussion group
+0. (Fixed in a952fe3) Post "Nox, …" in the channel.
+   - Nox answers **once**, in the channel. Nothing appears in the comments, where Telegram's copies of the post and
+     of Nox's reply land.
+   - Comment under **Nox's** channel post with "really?" (a reply to its copy, no name): Nox answers in the
+     comments as the author of that post, not as a stranger to it.
+   - Comment under an admin's post with no name: silence.
 1. In the linked group, under a Nox channel post (comments), write "@Nox can you post this in the channel?".
    - Nox answers in the group. It says posting in the channel is up to its admins (DM / `/nox`), and does **not**
      post in the channel.

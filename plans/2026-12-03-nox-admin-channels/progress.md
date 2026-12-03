@@ -80,3 +80,11 @@
   - No channel bound yet. A channel binds when Nox becomes its admin, or on the first post in a channel where it
     already is one.
   - Live test plan: live-test.md.
+- 2026-12-03, live finding: calling Nox in a channel with a linked group got a second, unrelated answer in the
+  comments. Telegram copies every channel post (Nox's replies too) into the group as an automatic forward
+  from 777000, and the group side treated the copy as a new call (Infected: post 4720 → group 42610/42612).
+  - Fix (NoxChat a952fe3): copies from a channel Nox runs never trigger the group. Copies of Nox's own posts are
+    labelled "YOUR OWN channel post". A comment replying to one counts as a reply to Nox. The group context line
+    says the channel side has already answered.
+  - tp1: 1093 passed. Failures were the 3 known audio tests plus test_workspace, which passed 14/14 when its
+    file ran alone. Restarted.
