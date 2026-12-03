@@ -28,7 +28,10 @@
   - [x] Tests (mine): `tests/test_channels.py` (14), `ChannelsTabTests.cs` (6)
   - [x] Deploy tp1 (NoxChat e3aa35f + noxchat-probe; previous probe kept as noxchat-probe.prev)
   - [ ] Live test in a real channel: live-test.md
-- [ ] Stage C P4: cron/series posting, media drafts, comment-thread replies, insights
+- [ ] Stage C part 3, channel spaces (sandbox, studios, workspace, transfers, media drafts): stage-c-spaces.md
+  - [x] Plan and decisions (quotas follow who asked)
+  - [ ] S1-S3 space switch and job delivery · [ ] S4 transfer_files · [ ] S5 media drafts · [ ] S6-S8 quotas, toggles, prompt · [ ] S9 Studio · [ ] tp1 + live test
+- [ ] Stage C P4: cron/series posting, comment-thread replies, insights
 
 ## Log
 - 2026-12-03: proposal approved with decisions (README). astra mapped the Studio RPC path (job 1ffb04a2): typed proto in MADTOM_GOLANG/proto/madtom/v1/noxchat.proto, Go pass-through in pkg/noxchat/server/server.go, Python routed in src/control/rpc_handlers.py like DEV_NOTE_RPCS.
