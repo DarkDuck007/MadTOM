@@ -16,7 +16,18 @@
 - [x] Studio Debug → Moderation tab (agy gemini-4-neon-medium, job afb3b5e4)
 - [x] Tests (mine) green; docs/configuration.md
 - [x] Deploy tp1 (NoxChat aa63b77 + noxchat-probe; previous probe kept as /usr/local/bin/noxchat-probe.prev)
-- [ ] Stage C (channels: `/nox` posts, tag/name replies, owner config) — later
+- [x] Stage C P3 (channels): scope and data in stage-c.md, contract in contracts.md. On the `channels` branches; not
+      deployed to tp1.
+  - [x] Binding on my_chat_member + DM notice to the adder; `chat_kind` "channel"
+  - [x] Channel posts recorded; replies when tagged/named/replied to (`chat_when_called`); `/nox <request>` posts
+        (`command_posts`), command post removed after; daily cap; final-answer-only turns
+  - [x] `/channels` DM panel (owner toggles, log), `channel` tool (drafts/edit/delete/pin with buttons, brief,
+        settings), `channel_actions` audit
+  - [x] Prompt: channel block + brief, `[CHANNEL]` diff, discussion-group line
+  - [x] Studio RPCs (Python) + proto/Go (codex sol, job 3499f0d9) + Debug → Channels tab (agy, job 1bdbd4e5)
+  - [x] Tests (mine): `tests/test_channels.py` (14), `ChannelsTabTests.cs` (6)
+  - [ ] Live test in a real channel (after the user OKs the tp1 deploy)
+- [ ] Stage C P4: cron/series posting, media drafts, comment-thread replies, insights
 
 ## Log
 - 2026-12-03: proposal approved with decisions (README). astra mapped the Studio RPC path (job 1ffb04a2): typed proto in MADTOM_GOLANG/proto/madtom/v1/noxchat.proto, Go pass-through in pkg/noxchat/server/server.go, Python routed in src/control/rpc_handlers.py like DEV_NOTE_RPCS.
@@ -52,3 +63,12 @@
   one-shot crons, 8 orphaned `cron:*` preprocessors, 13 expired preprocessors.
   - Deployed 5fcfce7. tp1 suite: 1076 passed; the 3 known audio failures, plus `test_workspace` "doc job did not
     settle", which is timing-flaky (passes on rerun at both 5613ce6 and 5fcfce7). The sweep removed 29 rows on startup.
+- 2026-12-03: Stage C P3 built on the `channels` branches (NoxChat e3aa35f; MADTOM). Not deployed to tp1, as asked.
+  - In a channel Nox reads every post. It answers only when called (tag, name, reply to its post) or asked
+    with `/nox`. Both are owner switches, on by default. Status bubbles are dropped there (tool status mode
+    `final`) because every message would be a public post; quota notices aren't posted there either.
+  - From a DM, nothing reaches a channel until a manager presses a preview button. Managers are admins with
+    `can_post_messages`, checked live; the owner (creator) alone changes settings.
+  - Local NoxChat suite: 1091 passed, plus the 3 known audio failures. NoxAI plugin suite: 235/237; the 2 failures
+    are the live-probe lifecycle tests (they need a reachable node). Go build/test pass; `go vet` flags an
+    existing lock copy in memory_merge_test.go (same on HEAD).

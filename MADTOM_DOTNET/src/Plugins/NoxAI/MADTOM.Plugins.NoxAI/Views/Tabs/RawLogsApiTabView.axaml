@@ -688,6 +688,11 @@
             <TabItem Header="{Binding Moderation.TabHeader}" FontSize="11">
                 <tabs:ModerationTabView DataContext="{Binding Moderation}"/>
             </TabItem>
+
+            <!-- Sub-Tab 6: Channels -->
+            <TabItem Header="{Binding Channels.TabHeader}" FontSize="11">
+                <tabs:ChannelsTabView DataContext="{Binding Channels}"/>
+            </TabItem>
         </TabControl>
         <shared:UniversalModalControl x:Name="ImagePreviewModal" Grid.RowSpan="2"
                                       Title="Image preview" Icon="▧" Focusable="True" DismissOnBackdropClick="True">

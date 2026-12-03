@@ -143,6 +143,100 @@ Sample `moderation_get_chat` reply:
  "error": ""}
 ```
 
+## Studio RPCs for channels (stage C, Debug → Channels)
+
+Same rules as above. The Python methods live in `src/channels/rpc.py`.
+
+| Proto RPC | Python method | Timeout |
+|---|---|---|
+| `ListChannels` | `channels_list` | 15 s |
+| `GetChannel` | `channels_get` | 15 s |
+| `ListChannelLog` | `channels_log` | 15 s |
+| `ChannelAdminAction` | `channels_admin_action` | 15 s |
+
+```proto
+message NoxChannel {
+  int64 channel_id = 1;
+  string title = 2;
+  string username = 3;              // public @username without @, or ""
+  int64 linked_group_id = 4;        // discussion group, 0 = none
+  int64 added_by = 5;               // user who made Nox an admin, 0 = unknown
+  string bot_status = 6;            // administrator | member | left | kicked | unknown
+  repeated string bot_rights = 7;   // e.g. can_post_messages, can_edit_messages, can_delete_messages
+  bool chat_when_called = 8;        // answers posts that tag/name Nox or reply to its posts
+  bool command_posts = 9;           // answers /nox <request> posts
+  string brief = 10;
+  string brief_by = 11;
+  uint32 posts_today = 12;          // Nox posts this UTC day
+  uint32 max_posts_per_day = 13;
+  uint32 open_drafts = 14;
+  string last_action_at = 15;       // ISO UTC or ""
+  string created_at = 16;
+  string updated_at = 17;
+  string updated_by = 18;
+}
+
+message NoxChannelPost {
+  int64 message_id = 1;
+  string by = 2;                    // "nox", or the admin's signature / "<title> (admin)"
+  string text = 3;
+  string at = 4;
+}
+
+message NoxChannelDraft {
+  int64 id = 1;
+  int64 channel_id = 2;
+  string kind = 3;                  // post | edit | delete | pin
+  int64 target_message_id = 4;      // edit/delete/pin target, 0 for post
+  string text = 5;
+  int64 manager_id = 6;             // whose DM holds the preview
+  int64 dm_chat_id = 7;
+  int64 preview_message_id = 8;
+  string status = 9;                // open (only open drafts are returned)
+  int64 result_message_id = 10;
+  string created_at = 11;
+  string updated_at = 12;
+}
+
+message NoxChannelLogEntry {
+  int64 id = 1;
+  int64 channel_id = 2;
+  string at = 3;
+  string actor = 4;                 // nox | user:<id> | "<name> (<id>)" | studio | telegram
+  string action = 5;                // bind | reply | command | post | edit | delete | pin | brief | setting | discard
+  string status = 6;                // done | drafted | discarded | failed | capped | off | silent
+  int64 message_id = 7;
+  string detail = 8;
+  string error = 9;
+}
+
+message NoxListChannelsRequest { string node_id = 1; }
+message NoxListChannelsResponse { repeated NoxChannel channels = 1; string error = 2; }
+
+message NoxGetChannelRequest { string node_id = 1; int64 channel_id = 2; uint32 recent = 3; } // recent: default 20, max 100
+message NoxGetChannelResponse {
+  NoxChannel channel = 1;
+  repeated NoxChannelPost recent_posts = 2;   // newest first
+  repeated NoxChannelDraft drafts = 3;        // open, newest first
+  string error = 4;
+}
+
+message NoxListChannelLogRequest { string node_id = 1; int64 channel_id = 2; int64 before_id = 3; uint32 limit = 4; }
+message NoxListChannelLogResponse { repeated NoxChannelLogEntry entries = 1; int64 next_before_id = 2; uint32 total = 3; string error = 4; }
+
+message NoxChannelAdminActionRequest {
+  string node_id = 1;
+  int64 channel_id = 2;
+  string action = 3;   // chat_when_called | command_posts (use enabled) | set_brief (use text) | discard_draft (use draft_id)
+  bool enabled = 4;
+  string text = 5;
+  int64 draft_id = 6;
+}
+message NoxChannelAdminActionResponse { bool ok = 1; string error = 2; }
+```
+
+Studio can't post: posting stays with the channel's admins and their DM buttons.
+
 ## Config keys (config.yaml)
 `telegram.abuse_warnings`:
 - `enabled`
@@ -180,3 +274,13 @@ Sample `moderation_get_chat` reply:
 - `batch_seconds`
 - `max_per_hour`
 - `max_queue`
+
+`channels`:
+- `enabled`
+- `chat_when_called: true`
+- `command_posts: true`
+- `max_posts_per_day: 30`
+- `max_brief_chars: 1500`
+- `draft_ttl_hours: 48`
+- `recent_posts: 10`
+- `notify_adder: true`

@@ -101,6 +101,10 @@ const (
 	NoxChatControlService_GetModerationChat_FullMethodName          = "/madtom.v1.NoxChatControlService/GetModerationChat"
 	NoxChatControlService_ListModerationLog_FullMethodName          = "/madtom.v1.NoxChatControlService/ListModerationLog"
 	NoxChatControlService_ModerationAdminAction_FullMethodName      = "/madtom.v1.NoxChatControlService/ModerationAdminAction"
+	NoxChatControlService_ListChannels_FullMethodName               = "/madtom.v1.NoxChatControlService/ListChannels"
+	NoxChatControlService_GetChannel_FullMethodName                 = "/madtom.v1.NoxChatControlService/GetChannel"
+	NoxChatControlService_ListChannelLog_FullMethodName             = "/madtom.v1.NoxChatControlService/ListChannelLog"
+	NoxChatControlService_ChannelAdminAction_FullMethodName         = "/madtom.v1.NoxChatControlService/ChannelAdminAction"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -216,6 +220,11 @@ type NoxChatControlServiceClient interface {
 	GetModerationChat(ctx context.Context, in *NoxGetModerationChatRequest, opts ...grpc.CallOption) (*NoxGetModerationChatResponse, error)
 	ListModerationLog(ctx context.Context, in *NoxListModerationLogRequest, opts ...grpc.CallOption) (*NoxListModerationLogResponse, error)
 	ModerationAdminAction(ctx context.Context, in *NoxModerationAdminActionRequest, opts ...grpc.CallOption) (*NoxModerationAdminActionResponse, error)
+	// Channels (Debug → Channels): bound channels, settings, brief, drafts, audit log
+	ListChannels(ctx context.Context, in *NoxListChannelsRequest, opts ...grpc.CallOption) (*NoxListChannelsResponse, error)
+	GetChannel(ctx context.Context, in *NoxGetChannelRequest, opts ...grpc.CallOption) (*NoxGetChannelResponse, error)
+	ListChannelLog(ctx context.Context, in *NoxListChannelLogRequest, opts ...grpc.CallOption) (*NoxListChannelLogResponse, error)
+	ChannelAdminAction(ctx context.Context, in *NoxChannelAdminActionRequest, opts ...grpc.CallOption) (*NoxChannelAdminActionResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -1073,6 +1082,46 @@ func (c *noxChatControlServiceClient) ModerationAdminAction(ctx context.Context,
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) ListChannels(ctx context.Context, in *NoxListChannelsRequest, opts ...grpc.CallOption) (*NoxListChannelsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListChannelsResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListChannels_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) GetChannel(ctx context.Context, in *NoxGetChannelRequest, opts ...grpc.CallOption) (*NoxGetChannelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxGetChannelResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_GetChannel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) ListChannelLog(ctx context.Context, in *NoxListChannelLogRequest, opts ...grpc.CallOption) (*NoxListChannelLogResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListChannelLogResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListChannelLog_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) ChannelAdminAction(ctx context.Context, in *NoxChannelAdminActionRequest, opts ...grpc.CallOption) (*NoxChannelAdminActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxChannelAdminActionResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ChannelAdminAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1186,6 +1235,11 @@ type NoxChatControlServiceServer interface {
 	GetModerationChat(context.Context, *NoxGetModerationChatRequest) (*NoxGetModerationChatResponse, error)
 	ListModerationLog(context.Context, *NoxListModerationLogRequest) (*NoxListModerationLogResponse, error)
 	ModerationAdminAction(context.Context, *NoxModerationAdminActionRequest) (*NoxModerationAdminActionResponse, error)
+	// Channels (Debug → Channels): bound channels, settings, brief, drafts, audit log
+	ListChannels(context.Context, *NoxListChannelsRequest) (*NoxListChannelsResponse, error)
+	GetChannel(context.Context, *NoxGetChannelRequest) (*NoxGetChannelResponse, error)
+	ListChannelLog(context.Context, *NoxListChannelLogRequest) (*NoxListChannelLogResponse, error)
+	ChannelAdminAction(context.Context, *NoxChannelAdminActionRequest) (*NoxChannelAdminActionResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1441,6 +1495,18 @@ func (UnimplementedNoxChatControlServiceServer) ListModerationLog(context.Contex
 }
 func (UnimplementedNoxChatControlServiceServer) ModerationAdminAction(context.Context, *NoxModerationAdminActionRequest) (*NoxModerationAdminActionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ModerationAdminAction not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListChannels(context.Context, *NoxListChannelsRequest) (*NoxListChannelsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListChannels not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) GetChannel(context.Context, *NoxGetChannelRequest) (*NoxGetChannelResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetChannel not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListChannelLog(context.Context, *NoxListChannelLogRequest) (*NoxListChannelLogResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListChannelLog not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ChannelAdminAction(context.Context, *NoxChannelAdminActionRequest) (*NoxChannelAdminActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ChannelAdminAction not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -2918,6 +2984,78 @@ func _NoxChatControlService_ModerationAdminAction_Handler(srv interface{}, ctx c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_ListChannels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListChannelsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListChannels(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListChannels_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListChannels(ctx, req.(*NoxListChannelsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_GetChannel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxGetChannelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).GetChannel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_GetChannel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).GetChannel(ctx, req.(*NoxGetChannelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_ListChannelLog_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListChannelLogRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListChannelLog(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListChannelLog_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListChannelLog(ctx, req.(*NoxListChannelLogRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_ChannelAdminAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxChannelAdminActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ChannelAdminAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ChannelAdminAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ChannelAdminAction(ctx, req.(*NoxChannelAdminActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3240,6 +3378,22 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ModerationAdminAction",
 			Handler:    _NoxChatControlService_ModerationAdminAction_Handler,
+		},
+		{
+			MethodName: "ListChannels",
+			Handler:    _NoxChatControlService_ListChannels_Handler,
+		},
+		{
+			MethodName: "GetChannel",
+			Handler:    _NoxChatControlService_GetChannel_Handler,
+		},
+		{
+			MethodName: "ListChannelLog",
+			Handler:    _NoxChatControlService_ListChannelLog_Handler,
+		},
+		{
+			MethodName: "ChannelAdminAction",
+			Handler:    _NoxChatControlService_ChannelAdminAction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
