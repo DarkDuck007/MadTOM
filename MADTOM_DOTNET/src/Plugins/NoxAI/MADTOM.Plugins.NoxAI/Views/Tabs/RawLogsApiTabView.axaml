@@ -683,6 +683,11 @@
             <TabItem Header="{Binding DevNotes.TabHeader}" FontSize="11">
                 <tabs:DevNotesTabView DataContext="{Binding DevNotes}"/>
             </TabItem>
+
+            <!-- Sub-Tab 5: Moderation -->
+            <TabItem Header="{Binding Moderation.TabHeader}" FontSize="11">
+                <tabs:ModerationTabView DataContext="{Binding Moderation}"/>
+            </TabItem>
         </TabControl>
         <shared:UniversalModalControl x:Name="ImagePreviewModal" Grid.RowSpan="2"
                                       Title="Image preview" Icon="▧" Focusable="True" DismissOnBackdropClick="True">

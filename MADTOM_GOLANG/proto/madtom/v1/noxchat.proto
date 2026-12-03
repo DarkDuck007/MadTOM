@@ -130,6 +130,12 @@ service NoxChatControlService {
   // Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
   rpc ListDevNotes(NoxListDevNotesRequest) returns (NoxListDevNotesResponse);
   rpc DevNoteAction(NoxDevNoteActionRequest) returns (NoxDevNoteActionResponse);
+
+  // Moderation (Debug → Moderation): per-chat policy, rules, warnings, audit log
+  rpc ListModerationChats(NoxListModerationChatsRequest) returns (NoxListModerationChatsResponse);
+  rpc GetModerationChat(NoxGetModerationChatRequest) returns (NoxGetModerationChatResponse);
+  rpc ListModerationLog(NoxListModerationLogRequest) returns (NoxListModerationLogResponse);
+  rpc ModerationAdminAction(NoxModerationAdminActionRequest) returns (NoxModerationAdminActionResponse);
 }
 
 // ------------------------------------------------------------------------------
@@ -1927,3 +1933,111 @@ message NoxDevNoteActionResponse {
   string error = 2;
   NoxDevNote note = 3; // updated note (absent after delete)
 }
+
+// ---------------------------------------------------------------- moderation
+
+message NoxModerationChat {
+  int64 chat_id = 1;
+  string title = 2;
+  bool enabled = 3;                 // moderation switched on by the chat's admins
+  string autonomy = 4;              // suggest | act_and_notify | act_silently
+  string bot_status = 5;            // administrator | member | left | kicked | unknown
+  repeated string bot_rights = 6;   // e.g. can_delete_messages, can_restrict_members, can_pin_messages
+  repeated string actions_enabled = 7; // subset of warn, delete, mute, unmute, pin
+  uint32 rules_active = 8;
+  uint32 rules_proposed = 9;
+  uint32 warnings_live = 10;        // people with live warnings (abuse + rule)
+  uint32 ignored_count = 11;        // active ignore:<uid> rules
+  uint32 actions_24h = 12;          // mod_actions rows with status done in the last 24 h
+  string last_action_at = 13;       // ISO UTC or ""
+  uint32 max_mute_minutes = 14;
+  string updated_at = 15;
+  string updated_by = 16;           // "name (id)" of the admin who last changed policy, or ""
+}
+
+message NoxModerationRule {
+  int64 id = 1;
+  string action = 2;        // warn | delete | mute | unmute | pin
+  string category = 3;      // spam | links | flood | language | nsfw | off_topic | abuse | general | custom
+  string text = 4;
+  string status = 5;        // active | proposed | rejected | archived
+  bool is_default = 6;
+  int64 created_by = 7;     // user id, 0 = Nox
+  string created_by_name = 8;
+  int64 approved_by = 9;
+  string created_at = 10;
+  string updated_at = 11;
+}
+
+message NoxModerationWarning {
+  int64 user_id = 1;
+  string user_name = 2;
+  string kind = 3;          // abuse | rule
+  uint32 count = 4;         // live warnings
+  uint32 limit = 5;         // warnings_before_ignore for abuse, 0 for rule
+  string last_at = 6;
+  string last_reason = 7;
+}
+
+message NoxModerationIgnore {
+  int64 user_id = 1;
+  string user_name = 2;
+  string expires_at = 3;    // "" = no expiry
+  string created_at = 4;
+  string reason = 5;
+  uint32 ignores_total = 6; // ladder position (ignores of this person in this chat within reset window)
+}
+
+message NoxModerationPreprocessor {
+  int64 id = 1;
+  string name = 2;
+  string kind = 3;          // static | code
+  bool enabled = 4;
+  repeated string actions = 5; // moderation action types it holds (static) or "code"
+  string description = 6;
+  uint32 runs = 7;
+  uint32 error_count = 8;
+}
+
+message NoxModerationLogEntry {
+  int64 id = 1;
+  int64 chat_id = 2;
+  string at = 3;
+  string actor = 4;         // nox | preprocessor:<name> | review | admin:<id> | studio
+  string action = 5;        // warn | delete | mute | unmute | pin | policy | rule_add | rule_edit | rule_archive | rule_propose | rule_approve | rule_reject | undo
+  string status = 6;        // done | suggested | dismissed | refused | failed | undone
+  int64 target_user_id = 7;
+  string target_name = 8;
+  repeated int64 message_ids = 9;
+  int64 rule_id = 10;
+  string reason = 11;
+  string detail = 12;       // deleted text (truncated), rule text, policy diff
+  string error = 13;
+  string until = 14;        // mute end, ISO or ""
+}
+
+message NoxListModerationChatsRequest { string node_id = 1; }
+message NoxListModerationChatsResponse { repeated NoxModerationChat chats = 1; string error = 2; }
+
+message NoxGetModerationChatRequest { string node_id = 1; int64 chat_id = 2; }
+message NoxGetModerationChatResponse {
+  NoxModerationChat chat = 1;
+  repeated NoxModerationRule rules = 2;
+  repeated NoxModerationWarning warnings = 3;
+  repeated NoxModerationIgnore ignores = 4;
+  repeated NoxModerationPreprocessor preprocessors = 5;
+  string error = 6;
+}
+
+message NoxListModerationLogRequest { string node_id = 1; int64 chat_id = 2; int64 before_id = 3; uint32 limit = 4; }
+message NoxListModerationLogResponse { repeated NoxModerationLogEntry entries = 1; int64 next_before_id = 2; uint32 total = 3; string error = 4; }
+
+message NoxModerationAdminActionRequest {
+  string node_id = 1;
+  int64 chat_id = 2;
+  string action = 3;   // disable | enable | set_autonomy | archive_rule | clear_warnings
+  string value = 4;    // autonomy for set_autonomy
+  int64 rule_id = 5;
+  int64 user_id = 6;
+}
+message NoxModerationAdminActionResponse { bool ok = 1; string error = 2; }

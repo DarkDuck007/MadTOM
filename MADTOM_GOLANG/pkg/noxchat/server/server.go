@@ -890,6 +890,56 @@ func (s *Server) DevNoteAction(ctx context.Context, req *madtomv1.NoxDevNoteActi
 	return &resp, nil
 }
 
+// Moderation (Debug → Moderation): per-chat policy, rules, warnings, audit log
+
+func (s *Server) ListModerationChats(ctx context.Context, req *madtomv1.NoxListModerationChatsRequest) (*madtomv1.NoxListModerationChatsResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("moderation_list_chats", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxListModerationChatsResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
+func (s *Server) GetModerationChat(ctx context.Context, req *madtomv1.NoxGetModerationChatRequest) (*madtomv1.NoxGetModerationChatResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("moderation_get_chat", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxGetModerationChatResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
+func (s *Server) ListModerationLog(ctx context.Context, req *madtomv1.NoxListModerationLogRequest) (*madtomv1.NoxListModerationLogResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("moderation_log", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxListModerationLogResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
+func (s *Server) ModerationAdminAction(ctx context.Context, req *madtomv1.NoxModerationAdminActionRequest) (*madtomv1.NoxModerationAdminActionResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("moderation_admin_action", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxModerationAdminActionResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
 // Memory merge proposals (Studio review of one-profile-per-person merges)
 
 func (s *Server) ListMemoryMerges(ctx context.Context, req *madtomv1.NoxMemoryMergeListRequest) (*madtomv1.NoxMemoryMergeListResponse, error) {

@@ -97,6 +97,10 @@ const (
 	NoxChatControlService_NoxLabCall_FullMethodName                 = "/madtom.v1.NoxChatControlService/NoxLabCall"
 	NoxChatControlService_ListDevNotes_FullMethodName               = "/madtom.v1.NoxChatControlService/ListDevNotes"
 	NoxChatControlService_DevNoteAction_FullMethodName              = "/madtom.v1.NoxChatControlService/DevNoteAction"
+	NoxChatControlService_ListModerationChats_FullMethodName        = "/madtom.v1.NoxChatControlService/ListModerationChats"
+	NoxChatControlService_GetModerationChat_FullMethodName          = "/madtom.v1.NoxChatControlService/GetModerationChat"
+	NoxChatControlService_ListModerationLog_FullMethodName          = "/madtom.v1.NoxChatControlService/ListModerationLog"
+	NoxChatControlService_ModerationAdminAction_FullMethodName      = "/madtom.v1.NoxChatControlService/ModerationAdminAction"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -207,6 +211,11 @@ type NoxChatControlServiceClient interface {
 	// Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
 	ListDevNotes(ctx context.Context, in *NoxListDevNotesRequest, opts ...grpc.CallOption) (*NoxListDevNotesResponse, error)
 	DevNoteAction(ctx context.Context, in *NoxDevNoteActionRequest, opts ...grpc.CallOption) (*NoxDevNoteActionResponse, error)
+	// Moderation (Debug → Moderation): per-chat policy, rules, warnings, audit log
+	ListModerationChats(ctx context.Context, in *NoxListModerationChatsRequest, opts ...grpc.CallOption) (*NoxListModerationChatsResponse, error)
+	GetModerationChat(ctx context.Context, in *NoxGetModerationChatRequest, opts ...grpc.CallOption) (*NoxGetModerationChatResponse, error)
+	ListModerationLog(ctx context.Context, in *NoxListModerationLogRequest, opts ...grpc.CallOption) (*NoxListModerationLogResponse, error)
+	ModerationAdminAction(ctx context.Context, in *NoxModerationAdminActionRequest, opts ...grpc.CallOption) (*NoxModerationAdminActionResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -1024,6 +1033,46 @@ func (c *noxChatControlServiceClient) DevNoteAction(ctx context.Context, in *Nox
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) ListModerationChats(ctx context.Context, in *NoxListModerationChatsRequest, opts ...grpc.CallOption) (*NoxListModerationChatsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListModerationChatsResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListModerationChats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) GetModerationChat(ctx context.Context, in *NoxGetModerationChatRequest, opts ...grpc.CallOption) (*NoxGetModerationChatResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxGetModerationChatResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_GetModerationChat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) ListModerationLog(ctx context.Context, in *NoxListModerationLogRequest, opts ...grpc.CallOption) (*NoxListModerationLogResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListModerationLogResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListModerationLog_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) ModerationAdminAction(ctx context.Context, in *NoxModerationAdminActionRequest, opts ...grpc.CallOption) (*NoxModerationAdminActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxModerationAdminActionResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ModerationAdminAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1132,6 +1181,11 @@ type NoxChatControlServiceServer interface {
 	// Dev notes: bug reports, relayed user messages and requests Nox sends to the developer (Debug → Dev Notes)
 	ListDevNotes(context.Context, *NoxListDevNotesRequest) (*NoxListDevNotesResponse, error)
 	DevNoteAction(context.Context, *NoxDevNoteActionRequest) (*NoxDevNoteActionResponse, error)
+	// Moderation (Debug → Moderation): per-chat policy, rules, warnings, audit log
+	ListModerationChats(context.Context, *NoxListModerationChatsRequest) (*NoxListModerationChatsResponse, error)
+	GetModerationChat(context.Context, *NoxGetModerationChatRequest) (*NoxGetModerationChatResponse, error)
+	ListModerationLog(context.Context, *NoxListModerationLogRequest) (*NoxListModerationLogResponse, error)
+	ModerationAdminAction(context.Context, *NoxModerationAdminActionRequest) (*NoxModerationAdminActionResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1375,6 +1429,18 @@ func (UnimplementedNoxChatControlServiceServer) ListDevNotes(context.Context, *N
 }
 func (UnimplementedNoxChatControlServiceServer) DevNoteAction(context.Context, *NoxDevNoteActionRequest) (*NoxDevNoteActionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DevNoteAction not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListModerationChats(context.Context, *NoxListModerationChatsRequest) (*NoxListModerationChatsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListModerationChats not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) GetModerationChat(context.Context, *NoxGetModerationChatRequest) (*NoxGetModerationChatResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetModerationChat not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListModerationLog(context.Context, *NoxListModerationLogRequest) (*NoxListModerationLogResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListModerationLog not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ModerationAdminAction(context.Context, *NoxModerationAdminActionRequest) (*NoxModerationAdminActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ModerationAdminAction not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -2780,6 +2846,78 @@ func _NoxChatControlService_DevNoteAction_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_ListModerationChats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListModerationChatsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListModerationChats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListModerationChats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListModerationChats(ctx, req.(*NoxListModerationChatsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_GetModerationChat_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxGetModerationChatRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).GetModerationChat(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_GetModerationChat_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).GetModerationChat(ctx, req.(*NoxGetModerationChatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_ListModerationLog_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListModerationLogRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListModerationLog(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListModerationLog_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListModerationLog(ctx, req.(*NoxListModerationLogRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_ModerationAdminAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxModerationAdminActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ModerationAdminAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ModerationAdminAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ModerationAdminAction(ctx, req.(*NoxModerationAdminActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3086,6 +3224,22 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DevNoteAction",
 			Handler:    _NoxChatControlService_DevNoteAction_Handler,
+		},
+		{
+			MethodName: "ListModerationChats",
+			Handler:    _NoxChatControlService_ListModerationChats_Handler,
+		},
+		{
+			MethodName: "GetModerationChat",
+			Handler:    _NoxChatControlService_GetModerationChat_Handler,
+		},
+		{
+			MethodName: "ListModerationLog",
+			Handler:    _NoxChatControlService_ListModerationLog_Handler,
+		},
+		{
+			MethodName: "ModerationAdminAction",
+			Handler:    _NoxChatControlService_ModerationAdminAction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

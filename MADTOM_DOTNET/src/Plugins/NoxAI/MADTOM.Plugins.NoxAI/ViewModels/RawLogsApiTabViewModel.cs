@@ -218,6 +218,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     public NoxApiCallChunkCache ApiCache => _apiCache;
     public NoxChatExplorerCache ChatCache => _chatCache;
     public DevNotesTabViewModel DevNotes { get; }
+    public ModerationTabViewModel Moderation { get; }
 
     public ObservableCollection<RawApiCallItemModel> RecentApiCalls { get; } = new();
 
@@ -253,6 +254,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         _apiCache = apiCache;
         _chatCache = chatCache ?? new NoxChatExplorerCache();
         DevNotes = new DevNotesTabViewModel(_nodeManager);
+        Moderation = new ModerationTabViewModel(_nodeManager);
         InitializeSearch();
         SelectedNode = _nodeManager.Nodes.FirstOrDefault();
     }
@@ -311,6 +313,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         SelectedApiCall = null;
         ResetChatsState();
         DevNotes.SelectedNode = value;
+        Moderation.SelectedNode = value;
 
         if (value != null)
         {
@@ -584,6 +587,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     private void UpdateDevNotesActivity()
     {
         DevNotes.IsActive = IsTabActive && SelectedSubViewIndex == 3;
+        Moderation.IsActive = IsTabActive && SelectedSubViewIndex == 4;
     }
 
     public void EnsureDetailsLoaded(RawApiCallItemModel item)
@@ -1329,5 +1333,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         StopLogStream();
         DevNotes.IsActive = false;
         DevNotes.Dispose();
+        Moderation.IsActive = false;
+        Moderation.Dispose();
     }
 }
