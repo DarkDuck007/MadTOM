@@ -26,7 +26,8 @@
   - [x] Prompt: channel block + brief, `[CHANNEL]` diff, discussion-group line
   - [x] Studio RPCs (Python) + proto/Go (codex sol, job 3499f0d9) + Debug → Channels tab (agy, job 1bdbd4e5)
   - [x] Tests (mine): `tests/test_channels.py` (14), `ChannelsTabTests.cs` (6)
-  - [ ] Live test in a real channel (after the user OKs the tp1 deploy)
+  - [x] Deploy tp1 (NoxChat e3aa35f + noxchat-probe; previous probe kept as noxchat-probe.prev)
+  - [ ] Live test in a real channel: live-test.md
 - [ ] Stage C P4: cron/series posting, media drafts, comment-thread replies, insights
 
 ## Log
@@ -72,3 +73,10 @@
   - Local NoxChat suite: 1091 passed, plus the 3 known audio failures. NoxAI plugin suite: 235/237; the 2 failures
     are the live-probe lifecycle tests (they need a reachable node). Go build/test pass; `go vet` flags an
     existing lock copy in memory_merge_test.go (same on HEAD).
+- 2026-12-03: deployed Stage C P3 on tp1, at the user's request. `main` was fast-forwarded to `channels` in both repos.
+  - tp1 suite: 1091 passed; the same 3 audio failures.
+  - noxchat restarted; noxchat-probe replaced with the old one kept as `.prev`; both active. Polling now
+    includes channel_post/edited_channel_post.
+  - No channel bound yet. A channel binds when Nox becomes its admin, or on the first post in a channel where it
+    already is one.
+  - Live test plan: live-test.md.
