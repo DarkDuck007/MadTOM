@@ -35,3 +35,20 @@
     18fcbae, before this work: they come from the force_bot_start DM gate (98152c2/18fcbae), not moderation.
   - Live after deploy: no moderated chats yet. A group appears once Nox is promoted again or someone opens
     `/moderation` there (the panel looks up Nox's rights live and stores them).
+- 2026-12-03: live test in the test group (NoxChat 5613ce6).
+  - Changes didn't reach Nox: its moderation line was frozen when the session started (01:52, before moderation
+    was on). Nox kept going by an old `status` result, so it said mute/unmute were off and `can_restrict_members`
+    was missing after the admin had fixed both. Now a `[MODERATION]` context-diff entry carries the state (rule
+    ids per action, rights Nox lacks) whenever it changes.
+  - Nox used archived rule #2 and the mute rule #4 for unmute; refusals now list the active rule ids.
+  - Rights cache: dropped on the person's chat_member update; refusals from the cache are checked live.
+  - Panel: Rules/Log/Back edit the panel message; Close deletes it (no new messages under it).
+- 2026-12-03: deployed 5613ce6 (tp1 suite 1073 passed, same 3 audio failures).
+- 2026-12-03: expired preprocessors and fired one-shot crons still showed as enabled in Studio (Automation and
+  Moderation). They were still in the DB: expiry was only checked at run time, and a fired one-shot cron's
+  `cron:<name>` preprocessor stayed `enabled=1`. Nox's context already left them out. NoxChat 5fcfce7 deletes
+  finished crons after their last delivery (`cron.delete_finished`), sweeps expired preprocessors on every scheduler
+  pass, and tells Nox when a cron-only preprocessor of its own has no cron left. On tp1 before the fix: 8 fired
+  one-shot crons, 8 orphaned `cron:*` preprocessors, 13 expired preprocessors.
+  - Deployed 5fcfce7. tp1 suite: 1076 passed; the 3 known audio failures, plus `test_workspace` "doc job did not
+    settle", which is timing-flaky (passes on rerun at both 5613ce6 and 5fcfce7). The sweep removed 29 rows on startup.
