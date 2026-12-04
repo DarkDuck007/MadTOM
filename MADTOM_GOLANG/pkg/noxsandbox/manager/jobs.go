@@ -93,7 +93,8 @@ func (manager *Manager) StartJob(request ExecRequest) (JobAccepted, error) {
 		return JobAccepted{}, err
 	}
 	chat := manager.chat(request.ChatID)
-	if chat.jobs >= cfg.MaxBackgroundJobsPerChat {
+	cpuSeconds, bgJobs, _ := manager.effectiveLimits(chat.id, cfg)
+	if bgJobs > 0 && chat.jobs >= bgJobs {
 		return JobAccepted{}, Err("busy", "chat background job limit reached")
 	}
 	manager.trimJobs(1)
@@ -114,7 +115,7 @@ func (manager *Manager) StartJob(request ExecRequest) (JobAccepted, error) {
 	if queued+bytes > max(128<<20, int64(manager.host.Ceilings.MaxFrameBytes)) {
 		return JobAccepted{}, Err("capacity", "background input queue is full")
 	}
-	created, err := manager.reserveSession(chat, &request, cfg)
+	created, err := manager.reserveSession(chat, &request, cpuSeconds)
 	if err != nil {
 		return JobAccepted{}, err
 	}

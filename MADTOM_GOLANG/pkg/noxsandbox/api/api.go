@@ -149,6 +149,19 @@ func (handler *handler) route(writer http.ResponseWriter, request *http.Request)
 		return ok, nil
 	case "GET /v1/grants":
 		return object{"grants": mgr.Grants()}, nil
+	case "GET /v1/limits":
+		return object{"chats": mgr.Limits()}, nil
+	case "PUT /v1/limits":
+		var body struct {
+			Chats map[int64]manager.ChatLimits `json:"chats"`
+		}
+		if err := handler.decode(writer, request, &body, 1<<20); err != nil {
+			return nil, err
+		}
+		if body.Chats == nil {
+			return nil, manager.Err("bad_request", "chats must be a JSON object")
+		}
+		return object{"ok": true, "chats": len(body.Chats)}, mgr.SetLimits(body.Chats)
 	case "GET /v1/vms":
 		return mgr.Inventory(), nil
 	case "GET /v1/image":

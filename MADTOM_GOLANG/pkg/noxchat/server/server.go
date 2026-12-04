@@ -1371,6 +1371,42 @@ func (s *Server) SetUserQuota(ctx context.Context, req *madtomv1.NoxSetUserQuota
 	return &resp, nil
 }
 
+func (s *Server) ListQuotaSubjects(ctx context.Context, req *madtomv1.NoxQuotaSubjectsRequest) (*madtomv1.NoxQuotaSubjectsResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("quota_subjects", req, 10*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxQuotaSubjectsResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		return &madtomv1.NoxQuotaSubjectsResponse{Error: "decode quota_subjects reply: " + err.Error()}, nil
+	}
+	return &resp, nil
+}
+
+func (s *Server) GetQuotaLimits(ctx context.Context, req *madtomv1.NoxQuotaLimitsRequest) (*madtomv1.NoxQuotaLimitsResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("quota_limits_get", req, 10*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxQuotaLimitsResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		return &madtomv1.NoxQuotaLimitsResponse{Error: "decode quota_limits_get reply: " + err.Error()}, nil
+	}
+	return &resp, nil
+}
+
+func (s *Server) SetQuotaLimit(ctx context.Context, req *madtomv1.NoxSetQuotaLimitRequest) (*madtomv1.NoxSetQuotaLimitResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("quota_limit_set", req, 10*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxSetQuotaLimitResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		return &madtomv1.NoxSetQuotaLimitResponse{Error: "decode quota_limit_set reply: " + err.Error()}, nil
+	}
+	return &resp, nil
+}
+
 func (s *Server) ListHotMemories(ctx context.Context, req *madtomv1.NoxHotMemoryRequest) (*madtomv1.NoxHotMemoryResponse, error) {
 	reply, err := s.bridgeClient.CallRpc("list_hot_memories", req, 10*time.Second)
 	if err != nil {

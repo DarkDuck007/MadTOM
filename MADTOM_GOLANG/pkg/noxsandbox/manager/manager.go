@@ -28,6 +28,7 @@ type Options struct {
 type Manager struct {
 	mu              sync.Mutex
 	grants          grantStore
+	limits          limitStore
 	cfg             *config.Effective
 	host            config.Host
 	backend         vmm.Backend
@@ -105,6 +106,9 @@ func New(cfg *config.Effective, opts Options) (*Manager, error) {
 	if err := manager.grants.load(filepath.Join(cfg.Host.StateDir, "grants.json")); err != nil {
 		cancel()
 		return nil, err
+	}
+	if err := manager.limits.load(filepath.Join(cfg.Host.StateDir, "limits.json")); err != nil {
+		log.Printf("nox-sandbox: load chat limits: %v", err)
 	}
 	if setter, ok := opts.Backend.(interface{ SetTTSHandler(vmm.TTSHandler) }); ok {
 		setter.SetTTSHandler(manager.HandleTTSConn)
@@ -499,7 +503,7 @@ func (manager *Manager) hibernate(ctx context.Context, chat *chat, slot *slot, a
 	cfg := manager.Config().Sandbox
 	var stored *savedSnapshot
 	var failure error
-	if allowSnapshot && cfg.Hibernate && cfg.SnapshotQuotaMBPerChat > 0 && manager.diskPercent() < cfg.DiskWatermarkPercent {
+	if allowSnapshot && cfg.Hibernate && manager.diskPercent() < cfg.DiskWatermarkPercent {
 		snapshotCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
 		stored, failure = manager.snapshot(snapshotCtx, chat, slot, cfg)
 		cancel()
@@ -551,8 +555,9 @@ func (manager *Manager) snapshot(ctx context.Context, chat *chat, slot *slot, cf
 	if err != nil {
 		return nil, err
 	}
-	if snapshot.MemBytes < 0 || snapshot.MemBytes/(1<<20) > int64(cfg.SnapshotQuotaMBPerChat) ||
-		(snapshot.MemBytes/(1<<20) == int64(cfg.SnapshotQuotaMBPerChat) && snapshot.MemBytes%(1<<20) != 0) || manager.diskPercent() >= cfg.DiskWatermarkPercent {
+	_, _, snapshotMB := manager.effectiveLimits(chat.id, cfg)
+	quota := snapshotQuota(cfg, snapshotMB)
+	if snapshot.MemBytes < 0 || (quota > 0 && snapshot.MemBytes > quota) || manager.diskPercent() >= cfg.DiskWatermarkPercent {
 		return nil, nil
 	}
 	snapshot.Dir, snapshot.ImageVersion = dir, slot.spec.ImageVersion

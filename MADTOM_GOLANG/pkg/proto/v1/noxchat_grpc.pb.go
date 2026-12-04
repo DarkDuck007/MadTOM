@@ -91,6 +91,9 @@ const (
 	NoxChatControlService_ListUserQuotas_FullMethodName             = "/madtom.v1.NoxChatControlService/ListUserQuotas"
 	NoxChatControlService_GetUserQuota_FullMethodName               = "/madtom.v1.NoxChatControlService/GetUserQuota"
 	NoxChatControlService_SetUserQuota_FullMethodName               = "/madtom.v1.NoxChatControlService/SetUserQuota"
+	NoxChatControlService_ListQuotaSubjects_FullMethodName          = "/madtom.v1.NoxChatControlService/ListQuotaSubjects"
+	NoxChatControlService_GetQuotaLimits_FullMethodName             = "/madtom.v1.NoxChatControlService/GetQuotaLimits"
+	NoxChatControlService_SetQuotaLimit_FullMethodName              = "/madtom.v1.NoxChatControlService/SetQuotaLimit"
 	NoxChatControlService_GetAgySessions_FullMethodName             = "/madtom.v1.NoxChatControlService/GetAgySessions"
 	NoxChatControlService_ListBans_FullMethodName                   = "/madtom.v1.NoxChatControlService/ListBans"
 	NoxChatControlService_BanAction_FullMethodName                  = "/madtom.v1.NoxChatControlService/BanAction"
@@ -206,6 +209,10 @@ type NoxChatControlServiceClient interface {
 	ListUserQuotas(ctx context.Context, in *NoxListUserQuotasRequest, opts ...grpc.CallOption) (*NoxListUserQuotasResponse, error)
 	GetUserQuota(ctx context.Context, in *NoxGetUserQuotaRequest, opts ...grpc.CallOption) (*NoxGetUserQuotaResponse, error)
 	SetUserQuota(ctx context.Context, in *NoxSetUserQuotaRequest, opts ...grpc.CallOption) (*NoxSetUserQuotaResponse, error)
+	// Every overridable limit for one user or chat (Python quota_subjects / quota_limits_get / quota_limit_set)
+	ListQuotaSubjects(ctx context.Context, in *NoxQuotaSubjectsRequest, opts ...grpc.CallOption) (*NoxQuotaSubjectsResponse, error)
+	GetQuotaLimits(ctx context.Context, in *NoxQuotaLimitsRequest, opts ...grpc.CallOption) (*NoxQuotaLimitsResponse, error)
+	SetQuotaLimit(ctx context.Context, in *NoxSetQuotaLimitRequest, opts ...grpc.CallOption) (*NoxSetQuotaLimitResponse, error)
 	// Stateful ("agy") LLM sessions: live sessions per chat, bootstraps by reason (Python agy_sessions)
 	GetAgySessions(ctx context.Context, in *NoxAgySessionsRequest, opts ...grpc.CallOption) (*NoxAgySessionsResponse, error)
 	// Global abuse bans (NoxChat src/moderation/bans.py)
@@ -984,6 +991,36 @@ func (c *noxChatControlServiceClient) SetUserQuota(ctx context.Context, in *NoxS
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) ListQuotaSubjects(ctx context.Context, in *NoxQuotaSubjectsRequest, opts ...grpc.CallOption) (*NoxQuotaSubjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxQuotaSubjectsResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListQuotaSubjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) GetQuotaLimits(ctx context.Context, in *NoxQuotaLimitsRequest, opts ...grpc.CallOption) (*NoxQuotaLimitsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxQuotaLimitsResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_GetQuotaLimits_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) SetQuotaLimit(ctx context.Context, in *NoxSetQuotaLimitRequest, opts ...grpc.CallOption) (*NoxSetQuotaLimitResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxSetQuotaLimitResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_SetQuotaLimit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *noxChatControlServiceClient) GetAgySessions(ctx context.Context, in *NoxAgySessionsRequest, opts ...grpc.CallOption) (*NoxAgySessionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(NoxAgySessionsResponse)
@@ -1232,6 +1269,10 @@ type NoxChatControlServiceServer interface {
 	ListUserQuotas(context.Context, *NoxListUserQuotasRequest) (*NoxListUserQuotasResponse, error)
 	GetUserQuota(context.Context, *NoxGetUserQuotaRequest) (*NoxGetUserQuotaResponse, error)
 	SetUserQuota(context.Context, *NoxSetUserQuotaRequest) (*NoxSetUserQuotaResponse, error)
+	// Every overridable limit for one user or chat (Python quota_subjects / quota_limits_get / quota_limit_set)
+	ListQuotaSubjects(context.Context, *NoxQuotaSubjectsRequest) (*NoxQuotaSubjectsResponse, error)
+	GetQuotaLimits(context.Context, *NoxQuotaLimitsRequest) (*NoxQuotaLimitsResponse, error)
+	SetQuotaLimit(context.Context, *NoxSetQuotaLimitRequest) (*NoxSetQuotaLimitResponse, error)
 	// Stateful ("agy") LLM sessions: live sessions per chat, bootstraps by reason (Python agy_sessions)
 	GetAgySessions(context.Context, *NoxAgySessionsRequest) (*NoxAgySessionsResponse, error)
 	// Global abuse bans (NoxChat src/moderation/bans.py)
@@ -1478,6 +1519,15 @@ func (UnimplementedNoxChatControlServiceServer) GetUserQuota(context.Context, *N
 }
 func (UnimplementedNoxChatControlServiceServer) SetUserQuota(context.Context, *NoxSetUserQuotaRequest) (*NoxSetUserQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetUserQuota not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListQuotaSubjects(context.Context, *NoxQuotaSubjectsRequest) (*NoxQuotaSubjectsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListQuotaSubjects not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) GetQuotaLimits(context.Context, *NoxQuotaLimitsRequest) (*NoxQuotaLimitsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetQuotaLimits not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) SetQuotaLimit(context.Context, *NoxSetQuotaLimitRequest) (*NoxSetQuotaLimitResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetQuotaLimit not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) GetAgySessions(context.Context, *NoxAgySessionsRequest) (*NoxAgySessionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetAgySessions not implemented")
@@ -2820,6 +2870,60 @@ func _NoxChatControlService_SetUserQuota_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_ListQuotaSubjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxQuotaSubjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListQuotaSubjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListQuotaSubjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListQuotaSubjects(ctx, req.(*NoxQuotaSubjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_GetQuotaLimits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxQuotaLimitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).GetQuotaLimits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_GetQuotaLimits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).GetQuotaLimits(ctx, req.(*NoxQuotaLimitsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_SetQuotaLimit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxSetQuotaLimitRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).SetQuotaLimit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_SetQuotaLimit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).SetQuotaLimit(ctx, req.(*NoxSetQuotaLimitRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _NoxChatControlService_GetAgySessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(NoxAgySessionsRequest)
 	if err := dec(in); err != nil {
@@ -3372,6 +3476,18 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetUserQuota",
 			Handler:    _NoxChatControlService_SetUserQuota_Handler,
+		},
+		{
+			MethodName: "ListQuotaSubjects",
+			Handler:    _NoxChatControlService_ListQuotaSubjects_Handler,
+		},
+		{
+			MethodName: "GetQuotaLimits",
+			Handler:    _NoxChatControlService_GetQuotaLimits_Handler,
+		},
+		{
+			MethodName: "SetQuotaLimit",
+			Handler:    _NoxChatControlService_SetQuotaLimit_Handler,
 		},
 		{
 			MethodName: "GetAgySessions",

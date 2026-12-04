@@ -17,6 +17,7 @@ Start a plan's folder on the day the plan is approved. Later changes to it go in
 
 | Date | Plan | Status |
 |---|---|---|
+| 2026-12-05 | [Per-user / per-chat overrides for every quota, Studio picker](2026-12-05-quota-overrides-all/README.md) | in progress |
 | 2026-12-03 | [Nox moderation: forgiveness ladder + group admin (channels later)](2026-12-03-nox-admin-channels/README.md) | in progress |
 | 2026-11-30 | [Group → DM memory + info score + segment search (combined rollout)](2026-11-30-group-dm-memory-and-segment-search/README.md) | proposal |
 | 2026-11-28 | [Abuse bans: global, escalating, auto notice or emoji](2026-11-28-abuse-bans/README.md) | deployed |

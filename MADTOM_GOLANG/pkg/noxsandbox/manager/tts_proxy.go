@@ -134,7 +134,8 @@ func (manager *Manager) HandleTTSConn(ctx context.Context, spec vmm.Spec, conn n
 		manager.mu.Lock()
 		ch := manager.chat(spec.ChatID)
 		manager.rollover(ch)
-		over := ch.meta.CPUSeconds >= float64(cfg.DailyCPUSecondsPerChat)
+		cpuSeconds, _, _ := manager.effectiveLimits(spec.ChatID, cfg)
+		over := cpuSeconds > 0 && ch.meta.CPUSeconds >= float64(cpuSeconds)
 		manager.mu.Unlock()
 		if over {
 			writeTTSError(conn, "quota_exceeded", "daily CPU budget exceeded")

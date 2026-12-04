@@ -138,12 +138,12 @@ func (manager *Manager) validateExec(request *ExecRequest, cfg config.Sandbox, b
 	return err
 }
 
-func (manager *Manager) reserveSession(chat *chat, request *ExecRequest, cfg config.Sandbox) (bool, error) {
+func (manager *Manager) reserveSession(chat *chat, request *ExecRequest, cpuSeconds int) (bool, error) {
 	if chat.slot != nil && manager.sample(chat.slot) {
 		manager.persist(chat)
 	}
 	manager.rollover(chat)
-	if chat.meta.CPUSeconds >= float64(cfg.DailyCPUSecondsPerChat) {
+	if cpuSeconds > 0 && chat.meta.CPUSeconds >= float64(cpuSeconds) {
 		return false, Err("quota_exceeded", "daily CPU budget exceeded")
 	}
 	if request.VM != vmm.RoleChat {
@@ -309,7 +309,8 @@ func (manager *Manager) Exec(ctx context.Context, request ExecRequest) (ExecResp
 		return ExecResponse{}, err
 	}
 	chat := manager.chat(request.ChatID)
-	created, err := manager.reserveSession(chat, &request, cfg)
+	cpuSeconds, _, _ := manager.effectiveLimits(chat.id, cfg)
+	created, err := manager.reserveSession(chat, &request, cpuSeconds)
 	manager.mu.Unlock()
 	if err != nil {
 		return ExecResponse{}, err

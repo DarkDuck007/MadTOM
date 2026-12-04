@@ -9,6 +9,7 @@ import (
 	"github.com/DarkDuck007/madtom/pkg/noxsandbox/preview"
 	"github.com/DarkDuck007/madtom/pkg/noxsandbox/vmm"
 	"log"
+	"math"
 	"os"
 	"path"
 	"slices"
@@ -376,7 +377,8 @@ func (manager *Manager) PreRun(ctx context.Context, request PreRequest) (PreResp
 		manager.persist(chat)
 	}
 	manager.rollover(chat)
-	exceeded := chat.meta.CPUSeconds >= float64(cfg.DailyCPUSecondsPerChat)
+	cpuSeconds, _, _ := manager.effectiveLimits(chat.id, cfg)
+	exceeded := cpuSeconds > 0 && chat.meta.CPUSeconds >= float64(cpuSeconds)
 	if !exceeded {
 		chat.active++
 	}
@@ -463,8 +465,9 @@ func (manager *Manager) ChatInfo(chatID int64) VMInfo {
 		return manager.info(chat)
 	}
 	cfg := manager.cfg.Sandbox
+	cpuSeconds, _, snapshotMB := manager.effectiveLimits(chatID, cfg)
 	return VMInfo{ChatID: chatID, Kind: vmm.RoleChat, State: "cold", ImageVersion: manager.image.Current(), Since: manager.now(), MemMB: cfg.ChatVM.MemMB, VCPUs: cfg.ChatVM.VCPUs,
-		CPUBudgetSeconds: cfg.DailyCPUSecondsPerChat, CPUResetsAt: manager.cpuResetsAt(), SnapshotQuota: snapshotQuota(cfg),
+		CPUBudgetSeconds: cpuSeconds, CPUResetsAt: manager.cpuResetsAt(), SnapshotQuota: snapshotQuota(cfg, snapshotMB),
 		Sessions: []SessionInfo{}, Jobs: manager.chatJobs(chatID)}
 }
 
@@ -474,15 +477,19 @@ func (manager *Manager) cpuResetsAt() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
 }
 
-func snapshotQuota(cfg config.Sandbox) int64 {
+func snapshotQuota(cfg config.Sandbox, quotaMB int) int64 {
 	if !cfg.Hibernate {
 		return 0
 	}
-	return int64(cfg.SnapshotQuotaMBPerChat) << 20
+	if int64(quotaMB) > math.MaxInt64>>20 {
+		return math.MaxInt64
+	}
+	return int64(quotaMB) << 20
 }
 
 func (manager *Manager) info(chat *chat) VMInfo {
 	cfg := manager.cfg.Sandbox
+	cpuSeconds, _, snapshotMB := manager.effectiveLimits(chat.id, cfg)
 	manager.rollover(chat)
 	if manager.sample(chat.slot) {
 		manager.persist(chat)
@@ -491,8 +498,8 @@ func (manager *Manager) info(chat *chat) VMInfo {
 	backups, _ := manager.Backups(chat.id)
 	info := VMInfo{ChatID: chat.id, Kind: vmm.RoleChat, State: chat.state, ImageVersion: manager.image.Current(), MemMB: cfg.ChatVM.MemMB, VCPUs: cfg.ChatVM.VCPUs,
 		Since: chat.since, LastUsed: chat.meta.LastUsed, DiskUsedBytes: disk.UsedBytes, DiskQuotaBytes: disk.QuotaBytes, Backups: len(backups),
-		CPUSecondsToday: chat.meta.CPUSeconds, CPUBudgetSeconds: cfg.DailyCPUSecondsPerChat, CPUResetsAt: manager.cpuResetsAt(),
-		SnapshotQuota: snapshotQuota(cfg), Sessions: []SessionInfo{}, Jobs: manager.chatJobs(chat.id)}
+		CPUSecondsToday: chat.meta.CPUSeconds, CPUBudgetSeconds: cpuSeconds, CPUResetsAt: manager.cpuResetsAt(),
+		SnapshotQuota: snapshotQuota(cfg, snapshotMB), Sessions: []SessionInfo{}, Jobs: manager.chatJobs(chat.id)}
 	if chat.meta.Snapshot != nil {
 		info.ImageVersion, info.SnapshotBytes = chat.meta.Snapshot.Snapshot.ImageVersion, chat.meta.Snapshot.Snapshot.MemBytes
 		info.MemMB, info.VCPUs = chat.meta.Snapshot.Spec.MemMB, chat.meta.Snapshot.Spec.VCPUs
@@ -553,6 +560,9 @@ func (manager *Manager) Inventory() Inventory {
 		}
 		info := VMInfo{ChatID: slot.spec.ChatID, Kind: slot.spec.Role, State: state, ImageVersion: slot.spec.ImageVersion, MemMB: slot.spec.MemMB, VCPUs: slot.spec.VCPUs,
 			Since: slot.started, LastUsed: slot.started, Sessions: []SessionInfo{}, Jobs: []JobInfo{}}
+		if slot.spec.ChatID != 0 {
+			info.CPUBudgetSeconds, _, _ = manager.effectiveLimits(slot.spec.ChatID, cfg)
+		}
 		if machine, ok := slot.machine.(interface{ PID() int }); ok {
 			info.PID = machine.PID()
 		}

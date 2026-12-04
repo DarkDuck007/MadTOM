@@ -216,6 +216,7 @@ public sealed partial class UserQuotasTabViewModel : ObservableObject, IDisposab
     {
         _nodeManager = nodeManager;
         _selectedEditorScope = ScopeOptions[0];
+        _selectedSubjectFilter = SubjectFilterOptions[0];
     }
 
     public static string FormatLimit(int limit) =>
@@ -247,6 +248,7 @@ public sealed partial class UserQuotasTabViewModel : ObservableObject, IDisposab
                 TopUsers.Clear();
                 SelectedTopUser = null;
                 ClearUserDetail();
+                ClearLimitsState();
                 RateLimitingEnabled = false;
                 DefaultUserLimit5h = 0;
                 DefaultUserLimit24h = 0;
@@ -283,6 +285,7 @@ public sealed partial class UserQuotasTabViewModel : ObservableObject, IDisposab
         else if (GetActiveNode() != null)
         {
             _ = LoadUserDetailAsync(value);
+            _ = SelectUserSubjectAsync(value.UserId);
         }
     }
 
@@ -383,6 +386,7 @@ public sealed partial class UserQuotasTabViewModel : ObservableObject, IDisposab
             });
 
             await RefreshBansAsync();
+            await RefreshSubjectsAsync();
         }
         catch (RpcException ex)
         {
@@ -726,6 +730,7 @@ public sealed partial class UserQuotasTabViewModel : ObservableObject, IDisposab
 
     public void Dispose()
     {
+        CancelSubjectSearchDebounce();
     }
 
     private NoxNodeModel? GetActiveNode()
