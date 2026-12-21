@@ -15241,6 +15241,8 @@ type NoxAgySessionSettings struct {
 	MaxSessionTurns         int64                  `protobuf:"varint,5,opt,name=max_session_turns,json=maxSessionTurns,proto3" json:"max_session_turns,omitempty"`                           // 0 = off
 	MaxContextTokens        int64                  `protobuf:"varint,6,opt,name=max_context_tokens,json=maxContextTokens,proto3" json:"max_context_tokens,omitempty"`
 	WorkingDialogueTurns    int64                  `protobuf:"varint,7,opt,name=working_dialogue_turns,json=workingDialogueTurns,proto3" json:"working_dialogue_turns,omitempty"`
+	HistoryChunkSize        int64                  `protobuf:"varint,8,opt,name=history_chunk_size,json=historyChunkSize,proto3" json:"history_chunk_size,omitempty"` // api_window: the oldest this many messages drop at once
+	HistoryMaxTokens        int64                  `protobuf:"varint,9,opt,name=history_max_tokens,json=historyMaxTokens,proto3" json:"history_max_tokens,omitempty"` // api_window: history token cap (whole chunks drop past it)
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -15320,6 +15322,20 @@ func (x *NoxAgySessionSettings) GetMaxContextTokens() int64 {
 func (x *NoxAgySessionSettings) GetWorkingDialogueTurns() int64 {
 	if x != nil {
 		return x.WorkingDialogueTurns
+	}
+	return 0
+}
+
+func (x *NoxAgySessionSettings) GetHistoryChunkSize() int64 {
+	if x != nil {
+		return x.HistoryChunkSize
+	}
+	return 0
+}
+
+func (x *NoxAgySessionSettings) GetHistoryMaxTokens() int64 {
+	if x != nil {
+		return x.HistoryMaxTokens
 	}
 	return 0
 }
@@ -15676,23 +15692,244 @@ func (x *NoxAgySession) GetNextTurnRebuilds() string {
 	return ""
 }
 
-type NoxAgySessionsResponse struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	HistoryMode   string                   `protobuf:"bytes,1,opt,name=history_mode,json=historyMode,proto3" json:"history_mode,omitempty"`
-	SinceUnix     int64                    `protobuf:"varint,2,opt,name=since_unix,json=sinceUnix,proto3" json:"since_unix,omitempty"` // counters below count from this time (NoxChat start)
-	Settings      *NoxAgySessionSettings   `protobuf:"bytes,3,opt,name=settings,proto3" json:"settings,omitempty"`
-	Rebuilds      *NoxAgyRebuildCounts     `protobuf:"bytes,4,opt,name=rebuilds,proto3" json:"rebuilds,omitempty"`
-	InputTokens   *NoxAgyInputTokensByKind `protobuf:"bytes,5,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
-	WarmCacheHit  float64                  `protobuf:"fixed64,6,opt,name=warm_cache_hit,json=warmCacheHit,proto3" json:"warm_cache_hit,omitempty"`
-	Sessions      []*NoxAgySession         `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	Error         string                   `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
+// One chat's history window in history_mode "api_window" (stateless; append-only history, dynamic context last).
+type NoxApiWindow struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ChatId           int64                  `protobuf:"varint,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	ChatTitle        string                 `protobuf:"bytes,2,opt,name=chat_title,json=chatTitle,proto3" json:"chat_title,omitempty"`
+	HeadMsgId        int64                  `protobuf:"varint,3,opt,name=head_msg_id,json=headMsgId,proto3" json:"head_msg_id,omitempty"`                       // first message in the window; moves only in whole chunks
+	Messages         int64                  `protobuf:"varint,4,opt,name=messages,proto3" json:"messages,omitempty"`                                            // messages in the window after the last call
+	HistoryTokens    int64                  `protobuf:"varint,5,opt,name=history_tokens,json=historyTokens,proto3" json:"history_tokens,omitempty"`             // estimated tokens of the history block
+	ChunkDrops       int64                  `protobuf:"varint,6,opt,name=chunk_drops,json=chunkDrops,proto3" json:"chunk_drops,omitempty"`                      // times the head moved by a chunk (window full)
+	BudgetDrops      int64                  `protobuf:"varint,7,opt,name=budget_drops,json=budgetDrops,proto3" json:"budget_drops,omitempty"`                   // times whole chunks dropped for history_max_tokens
+	Resets           int64                  `protobuf:"varint,8,opt,name=resets,proto3" json:"resets,omitempty"`                                                // head re-placed (first call, restart, head left the loaded range)
+	EditsShown       int64                  `protobuf:"varint,9,opt,name=edits_shown,json=editsShown,proto3" json:"edits_shown,omitempty"`                      // edited messages shown in the live block (lines stay as first sent)
+	CacheHit         float64                `protobuf:"fixed64,10,opt,name=cache_hit,json=cacheHit,proto3" json:"cache_hit,omitempty"`                          // 0..1, EMA over this chat's calls
+	LastPromptTokens int64                  `protobuf:"varint,11,opt,name=last_prompt_tokens,json=lastPromptTokens,proto3" json:"last_prompt_tokens,omitempty"` // whole prompt of the last call (cached included)
+	LastCachedTokens int64                  `protobuf:"varint,12,opt,name=last_cached_tokens,json=lastCachedTokens,proto3" json:"last_cached_tokens,omitempty"`
+	IdleSeconds      int64                  `protobuf:"varint,13,opt,name=idle_seconds,json=idleSeconds,proto3" json:"idle_seconds,omitempty"`
+	Calls            int64                  `protobuf:"varint,14,opt,name=calls,proto3" json:"calls,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *NoxApiWindow) Reset() {
+	*x = NoxApiWindow{}
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[199]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NoxApiWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NoxApiWindow) ProtoMessage() {}
+
+func (x *NoxApiWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[199]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NoxApiWindow.ProtoReflect.Descriptor instead.
+func (*NoxApiWindow) Descriptor() ([]byte, []int) {
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{199}
+}
+
+func (x *NoxApiWindow) GetChatId() int64 {
+	if x != nil {
+		return x.ChatId
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetChatTitle() string {
+	if x != nil {
+		return x.ChatTitle
+	}
+	return ""
+}
+
+func (x *NoxApiWindow) GetHeadMsgId() int64 {
+	if x != nil {
+		return x.HeadMsgId
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetMessages() int64 {
+	if x != nil {
+		return x.Messages
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetHistoryTokens() int64 {
+	if x != nil {
+		return x.HistoryTokens
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetChunkDrops() int64 {
+	if x != nil {
+		return x.ChunkDrops
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetBudgetDrops() int64 {
+	if x != nil {
+		return x.BudgetDrops
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetResets() int64 {
+	if x != nil {
+		return x.Resets
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetEditsShown() int64 {
+	if x != nil {
+		return x.EditsShown
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetCacheHit() float64 {
+	if x != nil {
+		return x.CacheHit
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetLastPromptTokens() int64 {
+	if x != nil {
+		return x.LastPromptTokens
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetLastCachedTokens() int64 {
+	if x != nil {
+		return x.LastCachedTokens
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetIdleSeconds() int64 {
+	if x != nil {
+		return x.IdleSeconds
+	}
+	return 0
+}
+
+func (x *NoxApiWindow) GetCalls() int64 {
+	if x != nil {
+		return x.Calls
+	}
+	return 0
+}
+
+type NoxApiWindowCounters struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Resets        int64                  `protobuf:"varint,1,opt,name=resets,proto3" json:"resets,omitempty"`
+	ChunkDrops    int64                  `protobuf:"varint,2,opt,name=chunk_drops,json=chunkDrops,proto3" json:"chunk_drops,omitempty"`
+	BudgetDrops   int64                  `protobuf:"varint,3,opt,name=budget_drops,json=budgetDrops,proto3" json:"budget_drops,omitempty"`
+	EditsShown    int64                  `protobuf:"varint,4,opt,name=edits_shown,json=editsShown,proto3" json:"edits_shown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *NoxApiWindowCounters) Reset() {
+	*x = NoxApiWindowCounters{}
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[200]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NoxApiWindowCounters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NoxApiWindowCounters) ProtoMessage() {}
+
+func (x *NoxApiWindowCounters) ProtoReflect() protoreflect.Message {
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[200]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NoxApiWindowCounters.ProtoReflect.Descriptor instead.
+func (*NoxApiWindowCounters) Descriptor() ([]byte, []int) {
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{200}
+}
+
+func (x *NoxApiWindowCounters) GetResets() int64 {
+	if x != nil {
+		return x.Resets
+	}
+	return 0
+}
+
+func (x *NoxApiWindowCounters) GetChunkDrops() int64 {
+	if x != nil {
+		return x.ChunkDrops
+	}
+	return 0
+}
+
+func (x *NoxApiWindowCounters) GetBudgetDrops() int64 {
+	if x != nil {
+		return x.BudgetDrops
+	}
+	return 0
+}
+
+func (x *NoxApiWindowCounters) GetEditsShown() int64 {
+	if x != nil {
+		return x.EditsShown
+	}
+	return 0
+}
+
+type NoxAgySessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "agy" (bridge keeps the session), "api_session" (NoxChat keeps an append-only transcript, context diffs),
+	// "api_window" (stateless: full dynamic context after an append-only history window).
+	HistoryMode    string                   `protobuf:"bytes,1,opt,name=history_mode,json=historyMode,proto3" json:"history_mode,omitempty"`
+	SinceUnix      int64                    `protobuf:"varint,2,opt,name=since_unix,json=sinceUnix,proto3" json:"since_unix,omitempty"` // counters below count from this time (NoxChat start)
+	Settings       *NoxAgySessionSettings   `protobuf:"bytes,3,opt,name=settings,proto3" json:"settings,omitempty"`
+	Rebuilds       *NoxAgyRebuildCounts     `protobuf:"bytes,4,opt,name=rebuilds,proto3" json:"rebuilds,omitempty"`
+	InputTokens    *NoxAgyInputTokensByKind `protobuf:"bytes,5,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	WarmCacheHit   float64                  `protobuf:"fixed64,6,opt,name=warm_cache_hit,json=warmCacheHit,proto3" json:"warm_cache_hit,omitempty"`
+	Sessions       []*NoxAgySession         `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"` // agy and api_session
+	Error          string                   `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
+	Windows        []*NoxApiWindow          `protobuf:"bytes,9,rep,name=windows,proto3" json:"windows,omitempty"` // api_window
+	WindowCounters *NoxApiWindowCounters    `protobuf:"bytes,10,opt,name=window_counters,json=windowCounters,proto3" json:"window_counters,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
 func (x *NoxAgySessionsResponse) Reset() {
 	*x = NoxAgySessionsResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[199]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15704,7 +15941,7 @@ func (x *NoxAgySessionsResponse) String() string {
 func (*NoxAgySessionsResponse) ProtoMessage() {}
 
 func (x *NoxAgySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[199]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15717,7 +15954,7 @@ func (x *NoxAgySessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxAgySessionsResponse.ProtoReflect.Descriptor instead.
 func (*NoxAgySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{199}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *NoxAgySessionsResponse) GetHistoryMode() string {
@@ -15776,6 +16013,20 @@ func (x *NoxAgySessionsResponse) GetError() string {
 	return ""
 }
 
+func (x *NoxAgySessionsResponse) GetWindows() []*NoxApiWindow {
+	if x != nil {
+		return x.Windows
+	}
+	return nil
+}
+
+func (x *NoxAgySessionsResponse) GetWindowCounters() *NoxApiWindowCounters {
+	if x != nil {
+		return x.WindowCounters
+	}
+	return nil
+}
+
 type NoxBanEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChatId        int64                  `protobuf:"varint,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
@@ -15790,7 +16041,7 @@ type NoxBanEvent struct {
 
 func (x *NoxBanEvent) Reset() {
 	*x = NoxBanEvent{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[200]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15802,7 +16053,7 @@ func (x *NoxBanEvent) String() string {
 func (*NoxBanEvent) ProtoMessage() {}
 
 func (x *NoxBanEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[200]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15815,7 +16066,7 @@ func (x *NoxBanEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBanEvent.ProtoReflect.Descriptor instead.
 func (*NoxBanEvent) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{200}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *NoxBanEvent) GetChatId() int64 {
@@ -15884,7 +16135,7 @@ type NoxBan struct {
 
 func (x *NoxBan) Reset() {
 	*x = NoxBan{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[201]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15896,7 +16147,7 @@ func (x *NoxBan) String() string {
 func (*NoxBan) ProtoMessage() {}
 
 func (x *NoxBan) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[201]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15909,7 +16160,7 @@ func (x *NoxBan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBan.ProtoReflect.Descriptor instead.
 func (*NoxBan) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{201}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *NoxBan) GetUserId() int64 {
@@ -16034,7 +16285,7 @@ type NoxBanListRequest struct {
 
 func (x *NoxBanListRequest) Reset() {
 	*x = NoxBanListRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[202]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16046,7 +16297,7 @@ func (x *NoxBanListRequest) String() string {
 func (*NoxBanListRequest) ProtoMessage() {}
 
 func (x *NoxBanListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[202]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16059,7 +16310,7 @@ func (x *NoxBanListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBanListRequest.ProtoReflect.Descriptor instead.
 func (*NoxBanListRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{202}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *NoxBanListRequest) GetNodeId() string {
@@ -16086,7 +16337,7 @@ type NoxBanListResponse struct {
 
 func (x *NoxBanListResponse) Reset() {
 	*x = NoxBanListResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[203]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16098,7 +16349,7 @@ func (x *NoxBanListResponse) String() string {
 func (*NoxBanListResponse) ProtoMessage() {}
 
 func (x *NoxBanListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[203]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16111,7 +16362,7 @@ func (x *NoxBanListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBanListResponse.ProtoReflect.Descriptor instead.
 func (*NoxBanListResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{203}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *NoxBanListResponse) GetBans() []*NoxBan {
@@ -16140,7 +16391,7 @@ type NoxBanActionRequest struct {
 
 func (x *NoxBanActionRequest) Reset() {
 	*x = NoxBanActionRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[204]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16152,7 +16403,7 @@ func (x *NoxBanActionRequest) String() string {
 func (*NoxBanActionRequest) ProtoMessage() {}
 
 func (x *NoxBanActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[204]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16165,7 +16416,7 @@ func (x *NoxBanActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBanActionRequest.ProtoReflect.Descriptor instead.
 func (*NoxBanActionRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{204}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *NoxBanActionRequest) GetNodeId() string {
@@ -16206,7 +16457,7 @@ type NoxBanActionResponse struct {
 
 func (x *NoxBanActionResponse) Reset() {
 	*x = NoxBanActionResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[205]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16218,7 +16469,7 @@ func (x *NoxBanActionResponse) String() string {
 func (*NoxBanActionResponse) ProtoMessage() {}
 
 func (x *NoxBanActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[205]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16231,7 +16482,7 @@ func (x *NoxBanActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxBanActionResponse.ProtoReflect.Descriptor instead.
 func (*NoxBanActionResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{205}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *NoxBanActionResponse) GetOk() bool {
@@ -16258,7 +16509,7 @@ type NoxLabCallRequest struct {
 
 func (x *NoxLabCallRequest) Reset() {
 	*x = NoxLabCallRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[206]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16270,7 +16521,7 @@ func (x *NoxLabCallRequest) String() string {
 func (*NoxLabCallRequest) ProtoMessage() {}
 
 func (x *NoxLabCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[206]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16283,7 +16534,7 @@ func (x *NoxLabCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxLabCallRequest.ProtoReflect.Descriptor instead.
 func (*NoxLabCallRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{206}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *NoxLabCallRequest) GetMethod() string {
@@ -16310,7 +16561,7 @@ type NoxLabCallResponse struct {
 
 func (x *NoxLabCallResponse) Reset() {
 	*x = NoxLabCallResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[207]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16322,7 +16573,7 @@ func (x *NoxLabCallResponse) String() string {
 func (*NoxLabCallResponse) ProtoMessage() {}
 
 func (x *NoxLabCallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[207]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16335,7 +16586,7 @@ func (x *NoxLabCallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxLabCallResponse.ProtoReflect.Descriptor instead.
 func (*NoxLabCallResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{207}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *NoxLabCallResponse) GetResultJson() string {
@@ -16365,7 +16616,7 @@ type NoxDevNoteReply struct {
 
 func (x *NoxDevNoteReply) Reset() {
 	*x = NoxDevNoteReply{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[208]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16377,7 +16628,7 @@ func (x *NoxDevNoteReply) String() string {
 func (*NoxDevNoteReply) ProtoMessage() {}
 
 func (x *NoxDevNoteReply) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[208]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16390,7 +16641,7 @@ func (x *NoxDevNoteReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxDevNoteReply.ProtoReflect.Descriptor instead.
 func (*NoxDevNoteReply) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{208}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *NoxDevNoteReply) GetId() int64 {
@@ -16451,7 +16702,7 @@ type NoxDevNote struct {
 
 func (x *NoxDevNote) Reset() {
 	*x = NoxDevNote{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[209]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16463,7 +16714,7 @@ func (x *NoxDevNote) String() string {
 func (*NoxDevNote) ProtoMessage() {}
 
 func (x *NoxDevNote) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[209]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16476,7 +16727,7 @@ func (x *NoxDevNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxDevNote.ProtoReflect.Descriptor instead.
 func (*NoxDevNote) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{209}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *NoxDevNote) GetId() int64 {
@@ -16597,7 +16848,7 @@ type NoxListDevNotesRequest struct {
 
 func (x *NoxListDevNotesRequest) Reset() {
 	*x = NoxListDevNotesRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[210]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16609,7 +16860,7 @@ func (x *NoxListDevNotesRequest) String() string {
 func (*NoxListDevNotesRequest) ProtoMessage() {}
 
 func (x *NoxListDevNotesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[210]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16622,7 +16873,7 @@ func (x *NoxListDevNotesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListDevNotesRequest.ProtoReflect.Descriptor instead.
 func (*NoxListDevNotesRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{210}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *NoxListDevNotesRequest) GetNodeId() string {
@@ -16674,7 +16925,7 @@ type NoxListDevNotesResponse struct {
 
 func (x *NoxListDevNotesResponse) Reset() {
 	*x = NoxListDevNotesResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[211]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16686,7 +16937,7 @@ func (x *NoxListDevNotesResponse) String() string {
 func (*NoxListDevNotesResponse) ProtoMessage() {}
 
 func (x *NoxListDevNotesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[211]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16699,7 +16950,7 @@ func (x *NoxListDevNotesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListDevNotesResponse.ProtoReflect.Descriptor instead.
 func (*NoxListDevNotesResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{211}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *NoxListDevNotesResponse) GetNotes() []*NoxDevNote {
@@ -16759,7 +17010,7 @@ type NoxDevNoteActionRequest struct {
 
 func (x *NoxDevNoteActionRequest) Reset() {
 	*x = NoxDevNoteActionRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[212]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16771,7 +17022,7 @@ func (x *NoxDevNoteActionRequest) String() string {
 func (*NoxDevNoteActionRequest) ProtoMessage() {}
 
 func (x *NoxDevNoteActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[212]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16784,7 +17035,7 @@ func (x *NoxDevNoteActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxDevNoteActionRequest.ProtoReflect.Descriptor instead.
 func (*NoxDevNoteActionRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{212}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *NoxDevNoteActionRequest) GetNodeId() string {
@@ -16847,7 +17098,7 @@ type NoxDevNoteActionResponse struct {
 
 func (x *NoxDevNoteActionResponse) Reset() {
 	*x = NoxDevNoteActionResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[213]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16859,7 +17110,7 @@ func (x *NoxDevNoteActionResponse) String() string {
 func (*NoxDevNoteActionResponse) ProtoMessage() {}
 
 func (x *NoxDevNoteActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[213]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16872,7 +17123,7 @@ func (x *NoxDevNoteActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxDevNoteActionResponse.ProtoReflect.Descriptor instead.
 func (*NoxDevNoteActionResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{213}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *NoxDevNoteActionResponse) GetOk() bool {
@@ -16920,7 +17171,7 @@ type NoxModerationChat struct {
 
 func (x *NoxModerationChat) Reset() {
 	*x = NoxModerationChat{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[214]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16932,7 +17183,7 @@ func (x *NoxModerationChat) String() string {
 func (*NoxModerationChat) ProtoMessage() {}
 
 func (x *NoxModerationChat) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[214]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16945,7 +17196,7 @@ func (x *NoxModerationChat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationChat.ProtoReflect.Descriptor instead.
 func (*NoxModerationChat) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{214}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *NoxModerationChat) GetChatId() int64 {
@@ -17079,7 +17330,7 @@ type NoxModerationRule struct {
 
 func (x *NoxModerationRule) Reset() {
 	*x = NoxModerationRule{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[215]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17091,7 +17342,7 @@ func (x *NoxModerationRule) String() string {
 func (*NoxModerationRule) ProtoMessage() {}
 
 func (x *NoxModerationRule) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[215]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17104,7 +17355,7 @@ func (x *NoxModerationRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationRule.ProtoReflect.Descriptor instead.
 func (*NoxModerationRule) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{215}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *NoxModerationRule) GetId() int64 {
@@ -17199,7 +17450,7 @@ type NoxModerationWarning struct {
 
 func (x *NoxModerationWarning) Reset() {
 	*x = NoxModerationWarning{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[216]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17211,7 +17462,7 @@ func (x *NoxModerationWarning) String() string {
 func (*NoxModerationWarning) ProtoMessage() {}
 
 func (x *NoxModerationWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[216]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17224,7 +17475,7 @@ func (x *NoxModerationWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationWarning.ProtoReflect.Descriptor instead.
 func (*NoxModerationWarning) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{216}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *NoxModerationWarning) GetUserId() int64 {
@@ -17290,7 +17541,7 @@ type NoxModerationIgnore struct {
 
 func (x *NoxModerationIgnore) Reset() {
 	*x = NoxModerationIgnore{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[217]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17302,7 +17553,7 @@ func (x *NoxModerationIgnore) String() string {
 func (*NoxModerationIgnore) ProtoMessage() {}
 
 func (x *NoxModerationIgnore) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[217]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17315,7 +17566,7 @@ func (x *NoxModerationIgnore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationIgnore.ProtoReflect.Descriptor instead.
 func (*NoxModerationIgnore) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{217}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *NoxModerationIgnore) GetUserId() int64 {
@@ -17376,7 +17627,7 @@ type NoxModerationPreprocessor struct {
 
 func (x *NoxModerationPreprocessor) Reset() {
 	*x = NoxModerationPreprocessor{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[218]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17388,7 +17639,7 @@ func (x *NoxModerationPreprocessor) String() string {
 func (*NoxModerationPreprocessor) ProtoMessage() {}
 
 func (x *NoxModerationPreprocessor) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[218]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17401,7 +17652,7 @@ func (x *NoxModerationPreprocessor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationPreprocessor.ProtoReflect.Descriptor instead.
 func (*NoxModerationPreprocessor) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{218}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *NoxModerationPreprocessor) GetId() int64 {
@@ -17482,7 +17733,7 @@ type NoxModerationLogEntry struct {
 
 func (x *NoxModerationLogEntry) Reset() {
 	*x = NoxModerationLogEntry{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[219]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17494,7 +17745,7 @@ func (x *NoxModerationLogEntry) String() string {
 func (*NoxModerationLogEntry) ProtoMessage() {}
 
 func (x *NoxModerationLogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[219]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17507,7 +17758,7 @@ func (x *NoxModerationLogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationLogEntry.ProtoReflect.Descriptor instead.
 func (*NoxModerationLogEntry) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{219}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *NoxModerationLogEntry) GetId() int64 {
@@ -17617,7 +17868,7 @@ type NoxListModerationChatsRequest struct {
 
 func (x *NoxListModerationChatsRequest) Reset() {
 	*x = NoxListModerationChatsRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[220]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17629,7 +17880,7 @@ func (x *NoxListModerationChatsRequest) String() string {
 func (*NoxListModerationChatsRequest) ProtoMessage() {}
 
 func (x *NoxListModerationChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[220]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17642,7 +17893,7 @@ func (x *NoxListModerationChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListModerationChatsRequest.ProtoReflect.Descriptor instead.
 func (*NoxListModerationChatsRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{220}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *NoxListModerationChatsRequest) GetNodeId() string {
@@ -17662,7 +17913,7 @@ type NoxListModerationChatsResponse struct {
 
 func (x *NoxListModerationChatsResponse) Reset() {
 	*x = NoxListModerationChatsResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[221]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17674,7 +17925,7 @@ func (x *NoxListModerationChatsResponse) String() string {
 func (*NoxListModerationChatsResponse) ProtoMessage() {}
 
 func (x *NoxListModerationChatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[221]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17687,7 +17938,7 @@ func (x *NoxListModerationChatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListModerationChatsResponse.ProtoReflect.Descriptor instead.
 func (*NoxListModerationChatsResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{221}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *NoxListModerationChatsResponse) GetChats() []*NoxModerationChat {
@@ -17714,7 +17965,7 @@ type NoxGetModerationChatRequest struct {
 
 func (x *NoxGetModerationChatRequest) Reset() {
 	*x = NoxGetModerationChatRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[222]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17726,7 +17977,7 @@ func (x *NoxGetModerationChatRequest) String() string {
 func (*NoxGetModerationChatRequest) ProtoMessage() {}
 
 func (x *NoxGetModerationChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[222]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17739,7 +17990,7 @@ func (x *NoxGetModerationChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetModerationChatRequest.ProtoReflect.Descriptor instead.
 func (*NoxGetModerationChatRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{222}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *NoxGetModerationChatRequest) GetNodeId() string {
@@ -17770,7 +18021,7 @@ type NoxGetModerationChatResponse struct {
 
 func (x *NoxGetModerationChatResponse) Reset() {
 	*x = NoxGetModerationChatResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[223]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17782,7 +18033,7 @@ func (x *NoxGetModerationChatResponse) String() string {
 func (*NoxGetModerationChatResponse) ProtoMessage() {}
 
 func (x *NoxGetModerationChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[223]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17795,7 +18046,7 @@ func (x *NoxGetModerationChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetModerationChatResponse.ProtoReflect.Descriptor instead.
 func (*NoxGetModerationChatResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{223}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *NoxGetModerationChatResponse) GetChat() *NoxModerationChat {
@@ -17852,7 +18103,7 @@ type NoxListModerationLogRequest struct {
 
 func (x *NoxListModerationLogRequest) Reset() {
 	*x = NoxListModerationLogRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[224]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17864,7 +18115,7 @@ func (x *NoxListModerationLogRequest) String() string {
 func (*NoxListModerationLogRequest) ProtoMessage() {}
 
 func (x *NoxListModerationLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[224]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17877,7 +18128,7 @@ func (x *NoxListModerationLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListModerationLogRequest.ProtoReflect.Descriptor instead.
 func (*NoxListModerationLogRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{224}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *NoxListModerationLogRequest) GetNodeId() string {
@@ -17920,7 +18171,7 @@ type NoxListModerationLogResponse struct {
 
 func (x *NoxListModerationLogResponse) Reset() {
 	*x = NoxListModerationLogResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[225]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17932,7 +18183,7 @@ func (x *NoxListModerationLogResponse) String() string {
 func (*NoxListModerationLogResponse) ProtoMessage() {}
 
 func (x *NoxListModerationLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[225]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17945,7 +18196,7 @@ func (x *NoxListModerationLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListModerationLogResponse.ProtoReflect.Descriptor instead.
 func (*NoxListModerationLogResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{225}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *NoxListModerationLogResponse) GetEntries() []*NoxModerationLogEntry {
@@ -17990,7 +18241,7 @@ type NoxModerationAdminActionRequest struct {
 
 func (x *NoxModerationAdminActionRequest) Reset() {
 	*x = NoxModerationAdminActionRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[226]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18002,7 +18253,7 @@ func (x *NoxModerationAdminActionRequest) String() string {
 func (*NoxModerationAdminActionRequest) ProtoMessage() {}
 
 func (x *NoxModerationAdminActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[226]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18015,7 +18266,7 @@ func (x *NoxModerationAdminActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationAdminActionRequest.ProtoReflect.Descriptor instead.
 func (*NoxModerationAdminActionRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{226}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *NoxModerationAdminActionRequest) GetNodeId() string {
@@ -18070,7 +18321,7 @@ type NoxModerationAdminActionResponse struct {
 
 func (x *NoxModerationAdminActionResponse) Reset() {
 	*x = NoxModerationAdminActionResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[227]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18082,7 +18333,7 @@ func (x *NoxModerationAdminActionResponse) String() string {
 func (*NoxModerationAdminActionResponse) ProtoMessage() {}
 
 func (x *NoxModerationAdminActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[227]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18095,7 +18346,7 @@ func (x *NoxModerationAdminActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxModerationAdminActionResponse.ProtoReflect.Descriptor instead.
 func (*NoxModerationAdminActionResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{227}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *NoxModerationAdminActionResponse) GetOk() bool {
@@ -18140,7 +18391,7 @@ type NoxChannel struct {
 
 func (x *NoxChannel) Reset() {
 	*x = NoxChannel{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[228]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18152,7 +18403,7 @@ func (x *NoxChannel) String() string {
 func (*NoxChannel) ProtoMessage() {}
 
 func (x *NoxChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[228]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18165,7 +18416,7 @@ func (x *NoxChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannel.ProtoReflect.Descriptor instead.
 func (*NoxChannel) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{228}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *NoxChannel) GetChannelId() int64 {
@@ -18320,7 +18571,7 @@ type NoxChannelPost struct {
 
 func (x *NoxChannelPost) Reset() {
 	*x = NoxChannelPost{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[229]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18332,7 +18583,7 @@ func (x *NoxChannelPost) String() string {
 func (*NoxChannelPost) ProtoMessage() {}
 
 func (x *NoxChannelPost) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[229]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18345,7 +18596,7 @@ func (x *NoxChannelPost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelPost.ProtoReflect.Descriptor instead.
 func (*NoxChannelPost) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{229}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *NoxChannelPost) GetMessageId() int64 {
@@ -18396,7 +18647,7 @@ type NoxChannelDraft struct {
 
 func (x *NoxChannelDraft) Reset() {
 	*x = NoxChannelDraft{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[230]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18408,7 +18659,7 @@ func (x *NoxChannelDraft) String() string {
 func (*NoxChannelDraft) ProtoMessage() {}
 
 func (x *NoxChannelDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[230]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18421,7 +18672,7 @@ func (x *NoxChannelDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelDraft.ProtoReflect.Descriptor instead.
 func (*NoxChannelDraft) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{230}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *NoxChannelDraft) GetId() int64 {
@@ -18525,7 +18776,7 @@ type NoxChannelLogEntry struct {
 
 func (x *NoxChannelLogEntry) Reset() {
 	*x = NoxChannelLogEntry{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[231]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18537,7 +18788,7 @@ func (x *NoxChannelLogEntry) String() string {
 func (*NoxChannelLogEntry) ProtoMessage() {}
 
 func (x *NoxChannelLogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[231]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18550,7 +18801,7 @@ func (x *NoxChannelLogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelLogEntry.ProtoReflect.Descriptor instead.
 func (*NoxChannelLogEntry) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{231}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *NoxChannelLogEntry) GetId() int64 {
@@ -18625,7 +18876,7 @@ type NoxListChannelsRequest struct {
 
 func (x *NoxListChannelsRequest) Reset() {
 	*x = NoxListChannelsRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[232]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18637,7 +18888,7 @@ func (x *NoxListChannelsRequest) String() string {
 func (*NoxListChannelsRequest) ProtoMessage() {}
 
 func (x *NoxListChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[232]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18650,7 +18901,7 @@ func (x *NoxListChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListChannelsRequest.ProtoReflect.Descriptor instead.
 func (*NoxListChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{232}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *NoxListChannelsRequest) GetNodeId() string {
@@ -18670,7 +18921,7 @@ type NoxListChannelsResponse struct {
 
 func (x *NoxListChannelsResponse) Reset() {
 	*x = NoxListChannelsResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[233]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18682,7 +18933,7 @@ func (x *NoxListChannelsResponse) String() string {
 func (*NoxListChannelsResponse) ProtoMessage() {}
 
 func (x *NoxListChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[233]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18695,7 +18946,7 @@ func (x *NoxListChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListChannelsResponse.ProtoReflect.Descriptor instead.
 func (*NoxListChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{233}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{235}
 }
 
 func (x *NoxListChannelsResponse) GetChannels() []*NoxChannel {
@@ -18723,7 +18974,7 @@ type NoxGetChannelRequest struct {
 
 func (x *NoxGetChannelRequest) Reset() {
 	*x = NoxGetChannelRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[234]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18735,7 +18986,7 @@ func (x *NoxGetChannelRequest) String() string {
 func (*NoxGetChannelRequest) ProtoMessage() {}
 
 func (x *NoxGetChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[234]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18748,7 +18999,7 @@ func (x *NoxGetChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetChannelRequest.ProtoReflect.Descriptor instead.
 func (*NoxGetChannelRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{234}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *NoxGetChannelRequest) GetNodeId() string {
@@ -18784,7 +19035,7 @@ type NoxGetChannelResponse struct {
 
 func (x *NoxGetChannelResponse) Reset() {
 	*x = NoxGetChannelResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[235]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18796,7 +19047,7 @@ func (x *NoxGetChannelResponse) String() string {
 func (*NoxGetChannelResponse) ProtoMessage() {}
 
 func (x *NoxGetChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[235]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18809,7 +19060,7 @@ func (x *NoxGetChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetChannelResponse.ProtoReflect.Descriptor instead.
 func (*NoxGetChannelResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{235}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *NoxGetChannelResponse) GetChannel() *NoxChannel {
@@ -18852,7 +19103,7 @@ type NoxListChannelLogRequest struct {
 
 func (x *NoxListChannelLogRequest) Reset() {
 	*x = NoxListChannelLogRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[236]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18864,7 +19115,7 @@ func (x *NoxListChannelLogRequest) String() string {
 func (*NoxListChannelLogRequest) ProtoMessage() {}
 
 func (x *NoxListChannelLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[236]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18877,7 +19128,7 @@ func (x *NoxListChannelLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListChannelLogRequest.ProtoReflect.Descriptor instead.
 func (*NoxListChannelLogRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{236}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *NoxListChannelLogRequest) GetNodeId() string {
@@ -18920,7 +19171,7 @@ type NoxListChannelLogResponse struct {
 
 func (x *NoxListChannelLogResponse) Reset() {
 	*x = NoxListChannelLogResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[237]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18932,7 +19183,7 @@ func (x *NoxListChannelLogResponse) String() string {
 func (*NoxListChannelLogResponse) ProtoMessage() {}
 
 func (x *NoxListChannelLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[237]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18945,7 +19196,7 @@ func (x *NoxListChannelLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxListChannelLogResponse.ProtoReflect.Descriptor instead.
 func (*NoxListChannelLogResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{237}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *NoxListChannelLogResponse) GetEntries() []*NoxChannelLogEntry {
@@ -18990,7 +19241,7 @@ type NoxChannelAdminActionRequest struct {
 
 func (x *NoxChannelAdminActionRequest) Reset() {
 	*x = NoxChannelAdminActionRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[238]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19002,7 +19253,7 @@ func (x *NoxChannelAdminActionRequest) String() string {
 func (*NoxChannelAdminActionRequest) ProtoMessage() {}
 
 func (x *NoxChannelAdminActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[238]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19015,7 +19266,7 @@ func (x *NoxChannelAdminActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelAdminActionRequest.ProtoReflect.Descriptor instead.
 func (*NoxChannelAdminActionRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{238}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *NoxChannelAdminActionRequest) GetNodeId() string {
@@ -19070,7 +19321,7 @@ type NoxChannelAdminActionResponse struct {
 
 func (x *NoxChannelAdminActionResponse) Reset() {
 	*x = NoxChannelAdminActionResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[239]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19082,7 +19333,7 @@ func (x *NoxChannelAdminActionResponse) String() string {
 func (*NoxChannelAdminActionResponse) ProtoMessage() {}
 
 func (x *NoxChannelAdminActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[239]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19095,7 +19346,7 @@ func (x *NoxChannelAdminActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelAdminActionResponse.ProtoReflect.Descriptor instead.
 func (*NoxChannelAdminActionResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{239}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *NoxChannelAdminActionResponse) GetOk() bool {
@@ -19128,7 +19379,7 @@ type NoxChannelSpaceWorkspace struct {
 
 func (x *NoxChannelSpaceWorkspace) Reset() {
 	*x = NoxChannelSpaceWorkspace{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[240]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19140,7 +19391,7 @@ func (x *NoxChannelSpaceWorkspace) String() string {
 func (*NoxChannelSpaceWorkspace) ProtoMessage() {}
 
 func (x *NoxChannelSpaceWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[240]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19153,7 +19404,7 @@ func (x *NoxChannelSpaceWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelSpaceWorkspace.ProtoReflect.Descriptor instead.
 func (*NoxChannelSpaceWorkspace) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{240}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *NoxChannelSpaceWorkspace) GetBytes() int64 {
@@ -19228,7 +19479,7 @@ type NoxChannelSpaceSandbox struct {
 
 func (x *NoxChannelSpaceSandbox) Reset() {
 	*x = NoxChannelSpaceSandbox{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[241]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19240,7 +19491,7 @@ func (x *NoxChannelSpaceSandbox) String() string {
 func (*NoxChannelSpaceSandbox) ProtoMessage() {}
 
 func (x *NoxChannelSpaceSandbox) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[241]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19253,7 +19504,7 @@ func (x *NoxChannelSpaceSandbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelSpaceSandbox.ProtoReflect.Descriptor instead.
 func (*NoxChannelSpaceSandbox) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{241}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *NoxChannelSpaceSandbox) GetAllowed() bool {
@@ -19323,7 +19574,7 @@ type NoxChannelSpaceQuota struct {
 
 func (x *NoxChannelSpaceQuota) Reset() {
 	*x = NoxChannelSpaceQuota{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[242]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19335,7 +19586,7 @@ func (x *NoxChannelSpaceQuota) String() string {
 func (*NoxChannelSpaceQuota) ProtoMessage() {}
 
 func (x *NoxChannelSpaceQuota) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[242]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19348,7 +19599,7 @@ func (x *NoxChannelSpaceQuota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelSpaceQuota.ProtoReflect.Descriptor instead.
 func (*NoxChannelSpaceQuota) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{242}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *NoxChannelSpaceQuota) GetKind() string {
@@ -19387,7 +19638,7 @@ type NoxChannelSpaceJob struct {
 
 func (x *NoxChannelSpaceJob) Reset() {
 	*x = NoxChannelSpaceJob{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[243]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19399,7 +19650,7 @@ func (x *NoxChannelSpaceJob) String() string {
 func (*NoxChannelSpaceJob) ProtoMessage() {}
 
 func (x *NoxChannelSpaceJob) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[243]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19412,7 +19663,7 @@ func (x *NoxChannelSpaceJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxChannelSpaceJob.ProtoReflect.Descriptor instead.
 func (*NoxChannelSpaceJob) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{243}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *NoxChannelSpaceJob) GetKind() string {
@@ -19475,7 +19726,7 @@ type NoxGetChannelSpaceRequest struct {
 
 func (x *NoxGetChannelSpaceRequest) Reset() {
 	*x = NoxGetChannelSpaceRequest{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[244]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19487,7 +19738,7 @@ func (x *NoxGetChannelSpaceRequest) String() string {
 func (*NoxGetChannelSpaceRequest) ProtoMessage() {}
 
 func (x *NoxGetChannelSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[244]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19500,7 +19751,7 @@ func (x *NoxGetChannelSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetChannelSpaceRequest.ProtoReflect.Descriptor instead.
 func (*NoxGetChannelSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{244}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{246}
 }
 
 func (x *NoxGetChannelSpaceRequest) GetNodeId() string {
@@ -19541,7 +19792,7 @@ type NoxGetChannelSpaceResponse struct {
 
 func (x *NoxGetChannelSpaceResponse) Reset() {
 	*x = NoxGetChannelSpaceResponse{}
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[245]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19553,7 +19804,7 @@ func (x *NoxGetChannelSpaceResponse) String() string {
 func (*NoxGetChannelSpaceResponse) ProtoMessage() {}
 
 func (x *NoxGetChannelSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madtom_v1_noxchat_proto_msgTypes[245]
+	mi := &file_madtom_v1_noxchat_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19566,7 +19817,7 @@ func (x *NoxGetChannelSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoxGetChannelSpaceResponse.ProtoReflect.Descriptor instead.
 func (*NoxGetChannelSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{245}
+	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *NoxGetChannelSpaceResponse) GetChannelId() int64 {
@@ -21100,7 +21351,7 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x18\n" +
 	"\awarning\x18\x03 \x01(\tR\awarning\"\x17\n" +
-	"\x15NoxAgySessionsRequest\"\x88\x03\n" +
+	"\x15NoxAgySessionsRequest\"\xe4\x03\n" +
 	"\x15NoxAgySessionSettings\x120\n" +
 	"\x14rebase_growth_tokens\x18\x01 \x01(\tR\x12rebaseGrowthTokens\x127\n" +
 	"\x18rebase_growth_min_tokens\x18\x02 \x01(\x03R\x15rebaseGrowthMinTokens\x127\n" +
@@ -21108,7 +21359,9 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x1acold_rebuild_after_seconds\x18\x04 \x01(\x03R\x17coldRebuildAfterSeconds\x12*\n" +
 	"\x11max_session_turns\x18\x05 \x01(\x03R\x0fmaxSessionTurns\x12,\n" +
 	"\x12max_context_tokens\x18\x06 \x01(\x03R\x10maxContextTokens\x124\n" +
-	"\x16working_dialogue_turns\x18\a \x01(\x03R\x14workingDialogueTurns\"\xa0\x01\n" +
+	"\x16working_dialogue_turns\x18\a \x01(\x03R\x14workingDialogueTurns\x12,\n" +
+	"\x12history_chunk_size\x18\b \x01(\x03R\x10historyChunkSize\x12,\n" +
+	"\x12history_max_tokens\x18\t \x01(\x03R\x10historyMaxTokens\"\xa0\x01\n" +
 	"\x13NoxAgyRebuildCounts\x12\x10\n" +
 	"\x03new\x18\x01 \x01(\x03R\x03new\x12\x16\n" +
 	"\x06growth\x18\x02 \x01(\x03R\x06growth\x12\x12\n" +
@@ -21142,7 +21395,33 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\vage_seconds\x18\r \x01(\x03R\n" +
 	"ageSeconds\x12%\n" +
 	"\x0estarted_reason\x18\x0e \x01(\tR\rstartedReason\x12,\n" +
-	"\x12next_turn_rebuilds\x18\x0f \x01(\tR\x10nextTurnRebuilds\"\x8d\x03\n" +
+	"\x12next_turn_rebuilds\x18\x0f \x01(\tR\x10nextTurnRebuilds\"\xd8\x03\n" +
+	"\fNoxApiWindow\x12\x17\n" +
+	"\achat_id\x18\x01 \x01(\x03R\x06chatId\x12\x1d\n" +
+	"\n" +
+	"chat_title\x18\x02 \x01(\tR\tchatTitle\x12\x1e\n" +
+	"\vhead_msg_id\x18\x03 \x01(\x03R\theadMsgId\x12\x1a\n" +
+	"\bmessages\x18\x04 \x01(\x03R\bmessages\x12%\n" +
+	"\x0ehistory_tokens\x18\x05 \x01(\x03R\rhistoryTokens\x12\x1f\n" +
+	"\vchunk_drops\x18\x06 \x01(\x03R\n" +
+	"chunkDrops\x12!\n" +
+	"\fbudget_drops\x18\a \x01(\x03R\vbudgetDrops\x12\x16\n" +
+	"\x06resets\x18\b \x01(\x03R\x06resets\x12\x1f\n" +
+	"\vedits_shown\x18\t \x01(\x03R\n" +
+	"editsShown\x12\x1b\n" +
+	"\tcache_hit\x18\n" +
+	" \x01(\x01R\bcacheHit\x12,\n" +
+	"\x12last_prompt_tokens\x18\v \x01(\x03R\x10lastPromptTokens\x12,\n" +
+	"\x12last_cached_tokens\x18\f \x01(\x03R\x10lastCachedTokens\x12!\n" +
+	"\fidle_seconds\x18\r \x01(\x03R\vidleSeconds\x12\x14\n" +
+	"\x05calls\x18\x0e \x01(\x03R\x05calls\"\x93\x01\n" +
+	"\x14NoxApiWindowCounters\x12\x16\n" +
+	"\x06resets\x18\x01 \x01(\x03R\x06resets\x12\x1f\n" +
+	"\vchunk_drops\x18\x02 \x01(\x03R\n" +
+	"chunkDrops\x12!\n" +
+	"\fbudget_drops\x18\x03 \x01(\x03R\vbudgetDrops\x12\x1f\n" +
+	"\vedits_shown\x18\x04 \x01(\x03R\n" +
+	"editsShown\"\x8a\x04\n" +
 	"\x16NoxAgySessionsResponse\x12!\n" +
 	"\fhistory_mode\x18\x01 \x01(\tR\vhistoryMode\x12\x1d\n" +
 	"\n" +
@@ -21152,7 +21431,10 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\finput_tokens\x18\x05 \x01(\v2\".madtom.v1.NoxAgyInputTokensByKindR\vinputTokens\x12$\n" +
 	"\x0ewarm_cache_hit\x18\x06 \x01(\x01R\fwarmCacheHit\x124\n" +
 	"\bsessions\x18\a \x03(\v2\x18.madtom.v1.NoxAgySessionR\bsessions\x12\x14\n" +
-	"\x05error\x18\b \x01(\tR\x05error\"\x9f\x01\n" +
+	"\x05error\x18\b \x01(\tR\x05error\x121\n" +
+	"\awindows\x18\t \x03(\v2\x17.madtom.v1.NoxApiWindowR\awindows\x12H\n" +
+	"\x0fwindow_counters\x18\n" +
+	" \x01(\v2\x1f.madtom.v1.NoxApiWindowCountersR\x0ewindowCounters\"\x9f\x01\n" +
 	"\vNoxBanEvent\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\x03R\x06chatId\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x12\n" +
@@ -21647,7 +21929,7 @@ func file_madtom_v1_noxchat_proto_rawDescGZIP() []byte {
 	return file_madtom_v1_noxchat_proto_rawDescData
 }
 
-var file_madtom_v1_noxchat_proto_msgTypes = make([]protoimpl.MessageInfo, 253)
+var file_madtom_v1_noxchat_proto_msgTypes = make([]protoimpl.MessageInfo, 255)
 var file_madtom_v1_noxchat_proto_goTypes = []any{
 	(*NoxNodeStatusRequest)(nil),                  // 0: madtom.v1.NoxNodeStatusRequest
 	(*NoxNodeStatusResponse)(nil),                 // 1: madtom.v1.NoxNodeStatusResponse
@@ -21848,86 +22130,88 @@ var file_madtom_v1_noxchat_proto_goTypes = []any{
 	(*NoxAgyInputTokens)(nil),                     // 196: madtom.v1.NoxAgyInputTokens
 	(*NoxAgyInputTokensByKind)(nil),               // 197: madtom.v1.NoxAgyInputTokensByKind
 	(*NoxAgySession)(nil),                         // 198: madtom.v1.NoxAgySession
-	(*NoxAgySessionsResponse)(nil),                // 199: madtom.v1.NoxAgySessionsResponse
-	(*NoxBanEvent)(nil),                           // 200: madtom.v1.NoxBanEvent
-	(*NoxBan)(nil),                                // 201: madtom.v1.NoxBan
-	(*NoxBanListRequest)(nil),                     // 202: madtom.v1.NoxBanListRequest
-	(*NoxBanListResponse)(nil),                    // 203: madtom.v1.NoxBanListResponse
-	(*NoxBanActionRequest)(nil),                   // 204: madtom.v1.NoxBanActionRequest
-	(*NoxBanActionResponse)(nil),                  // 205: madtom.v1.NoxBanActionResponse
-	(*NoxLabCallRequest)(nil),                     // 206: madtom.v1.NoxLabCallRequest
-	(*NoxLabCallResponse)(nil),                    // 207: madtom.v1.NoxLabCallResponse
-	(*NoxDevNoteReply)(nil),                       // 208: madtom.v1.NoxDevNoteReply
-	(*NoxDevNote)(nil),                            // 209: madtom.v1.NoxDevNote
-	(*NoxListDevNotesRequest)(nil),                // 210: madtom.v1.NoxListDevNotesRequest
-	(*NoxListDevNotesResponse)(nil),               // 211: madtom.v1.NoxListDevNotesResponse
-	(*NoxDevNoteActionRequest)(nil),               // 212: madtom.v1.NoxDevNoteActionRequest
-	(*NoxDevNoteActionResponse)(nil),              // 213: madtom.v1.NoxDevNoteActionResponse
-	(*NoxModerationChat)(nil),                     // 214: madtom.v1.NoxModerationChat
-	(*NoxModerationRule)(nil),                     // 215: madtom.v1.NoxModerationRule
-	(*NoxModerationWarning)(nil),                  // 216: madtom.v1.NoxModerationWarning
-	(*NoxModerationIgnore)(nil),                   // 217: madtom.v1.NoxModerationIgnore
-	(*NoxModerationPreprocessor)(nil),             // 218: madtom.v1.NoxModerationPreprocessor
-	(*NoxModerationLogEntry)(nil),                 // 219: madtom.v1.NoxModerationLogEntry
-	(*NoxListModerationChatsRequest)(nil),         // 220: madtom.v1.NoxListModerationChatsRequest
-	(*NoxListModerationChatsResponse)(nil),        // 221: madtom.v1.NoxListModerationChatsResponse
-	(*NoxGetModerationChatRequest)(nil),           // 222: madtom.v1.NoxGetModerationChatRequest
-	(*NoxGetModerationChatResponse)(nil),          // 223: madtom.v1.NoxGetModerationChatResponse
-	(*NoxListModerationLogRequest)(nil),           // 224: madtom.v1.NoxListModerationLogRequest
-	(*NoxListModerationLogResponse)(nil),          // 225: madtom.v1.NoxListModerationLogResponse
-	(*NoxModerationAdminActionRequest)(nil),       // 226: madtom.v1.NoxModerationAdminActionRequest
-	(*NoxModerationAdminActionResponse)(nil),      // 227: madtom.v1.NoxModerationAdminActionResponse
-	(*NoxChannel)(nil),                            // 228: madtom.v1.NoxChannel
-	(*NoxChannelPost)(nil),                        // 229: madtom.v1.NoxChannelPost
-	(*NoxChannelDraft)(nil),                       // 230: madtom.v1.NoxChannelDraft
-	(*NoxChannelLogEntry)(nil),                    // 231: madtom.v1.NoxChannelLogEntry
-	(*NoxListChannelsRequest)(nil),                // 232: madtom.v1.NoxListChannelsRequest
-	(*NoxListChannelsResponse)(nil),               // 233: madtom.v1.NoxListChannelsResponse
-	(*NoxGetChannelRequest)(nil),                  // 234: madtom.v1.NoxGetChannelRequest
-	(*NoxGetChannelResponse)(nil),                 // 235: madtom.v1.NoxGetChannelResponse
-	(*NoxListChannelLogRequest)(nil),              // 236: madtom.v1.NoxListChannelLogRequest
-	(*NoxListChannelLogResponse)(nil),             // 237: madtom.v1.NoxListChannelLogResponse
-	(*NoxChannelAdminActionRequest)(nil),          // 238: madtom.v1.NoxChannelAdminActionRequest
-	(*NoxChannelAdminActionResponse)(nil),         // 239: madtom.v1.NoxChannelAdminActionResponse
-	(*NoxChannelSpaceWorkspace)(nil),              // 240: madtom.v1.NoxChannelSpaceWorkspace
-	(*NoxChannelSpaceSandbox)(nil),                // 241: madtom.v1.NoxChannelSpaceSandbox
-	(*NoxChannelSpaceQuota)(nil),                  // 242: madtom.v1.NoxChannelSpaceQuota
-	(*NoxChannelSpaceJob)(nil),                    // 243: madtom.v1.NoxChannelSpaceJob
-	(*NoxGetChannelSpaceRequest)(nil),             // 244: madtom.v1.NoxGetChannelSpaceRequest
-	(*NoxGetChannelSpaceResponse)(nil),            // 245: madtom.v1.NoxGetChannelSpaceResponse
-	nil,                                           // 246: madtom.v1.NoxTelemetrySample.MetricsEntry
-	nil,                                           // 247: madtom.v1.NoxChatTraceEvent.AttributesEntry
-	nil,                                           // 248: madtom.v1.NoxDirectTurnEvent.AttributesEntry
-	nil,                                           // 249: madtom.v1.NoxTurnTagEvent.AttributesEntry
-	nil,                                           // 250: madtom.v1.NoxVectorPointItem.PayloadEntry
-	nil,                                           // 251: madtom.v1.NoxSandboxListVmsResponse.PoolsEntry
-	nil,                                           // 252: madtom.v1.NoxSandboxImageStatusResponse.VersionsInUseEntry
-	(*TransportCompressionStats)(nil),             // 253: madtom.v1.TransportCompressionStats
-	(*LogRecord)(nil),                             // 254: madtom.v1.LogRecord
-	(*RangeQueryRequest)(nil),                     // 255: madtom.v1.RangeQueryRequest
-	(*LogChunkQuery)(nil),                         // 256: madtom.v1.LogChunkQuery
-	(*RangeQueryResponse)(nil),                    // 257: madtom.v1.RangeQueryResponse
-	(*LogChunkResponse)(nil),                      // 258: madtom.v1.LogChunkResponse
+	(*NoxApiWindow)(nil),                          // 199: madtom.v1.NoxApiWindow
+	(*NoxApiWindowCounters)(nil),                  // 200: madtom.v1.NoxApiWindowCounters
+	(*NoxAgySessionsResponse)(nil),                // 201: madtom.v1.NoxAgySessionsResponse
+	(*NoxBanEvent)(nil),                           // 202: madtom.v1.NoxBanEvent
+	(*NoxBan)(nil),                                // 203: madtom.v1.NoxBan
+	(*NoxBanListRequest)(nil),                     // 204: madtom.v1.NoxBanListRequest
+	(*NoxBanListResponse)(nil),                    // 205: madtom.v1.NoxBanListResponse
+	(*NoxBanActionRequest)(nil),                   // 206: madtom.v1.NoxBanActionRequest
+	(*NoxBanActionResponse)(nil),                  // 207: madtom.v1.NoxBanActionResponse
+	(*NoxLabCallRequest)(nil),                     // 208: madtom.v1.NoxLabCallRequest
+	(*NoxLabCallResponse)(nil),                    // 209: madtom.v1.NoxLabCallResponse
+	(*NoxDevNoteReply)(nil),                       // 210: madtom.v1.NoxDevNoteReply
+	(*NoxDevNote)(nil),                            // 211: madtom.v1.NoxDevNote
+	(*NoxListDevNotesRequest)(nil),                // 212: madtom.v1.NoxListDevNotesRequest
+	(*NoxListDevNotesResponse)(nil),               // 213: madtom.v1.NoxListDevNotesResponse
+	(*NoxDevNoteActionRequest)(nil),               // 214: madtom.v1.NoxDevNoteActionRequest
+	(*NoxDevNoteActionResponse)(nil),              // 215: madtom.v1.NoxDevNoteActionResponse
+	(*NoxModerationChat)(nil),                     // 216: madtom.v1.NoxModerationChat
+	(*NoxModerationRule)(nil),                     // 217: madtom.v1.NoxModerationRule
+	(*NoxModerationWarning)(nil),                  // 218: madtom.v1.NoxModerationWarning
+	(*NoxModerationIgnore)(nil),                   // 219: madtom.v1.NoxModerationIgnore
+	(*NoxModerationPreprocessor)(nil),             // 220: madtom.v1.NoxModerationPreprocessor
+	(*NoxModerationLogEntry)(nil),                 // 221: madtom.v1.NoxModerationLogEntry
+	(*NoxListModerationChatsRequest)(nil),         // 222: madtom.v1.NoxListModerationChatsRequest
+	(*NoxListModerationChatsResponse)(nil),        // 223: madtom.v1.NoxListModerationChatsResponse
+	(*NoxGetModerationChatRequest)(nil),           // 224: madtom.v1.NoxGetModerationChatRequest
+	(*NoxGetModerationChatResponse)(nil),          // 225: madtom.v1.NoxGetModerationChatResponse
+	(*NoxListModerationLogRequest)(nil),           // 226: madtom.v1.NoxListModerationLogRequest
+	(*NoxListModerationLogResponse)(nil),          // 227: madtom.v1.NoxListModerationLogResponse
+	(*NoxModerationAdminActionRequest)(nil),       // 228: madtom.v1.NoxModerationAdminActionRequest
+	(*NoxModerationAdminActionResponse)(nil),      // 229: madtom.v1.NoxModerationAdminActionResponse
+	(*NoxChannel)(nil),                            // 230: madtom.v1.NoxChannel
+	(*NoxChannelPost)(nil),                        // 231: madtom.v1.NoxChannelPost
+	(*NoxChannelDraft)(nil),                       // 232: madtom.v1.NoxChannelDraft
+	(*NoxChannelLogEntry)(nil),                    // 233: madtom.v1.NoxChannelLogEntry
+	(*NoxListChannelsRequest)(nil),                // 234: madtom.v1.NoxListChannelsRequest
+	(*NoxListChannelsResponse)(nil),               // 235: madtom.v1.NoxListChannelsResponse
+	(*NoxGetChannelRequest)(nil),                  // 236: madtom.v1.NoxGetChannelRequest
+	(*NoxGetChannelResponse)(nil),                 // 237: madtom.v1.NoxGetChannelResponse
+	(*NoxListChannelLogRequest)(nil),              // 238: madtom.v1.NoxListChannelLogRequest
+	(*NoxListChannelLogResponse)(nil),             // 239: madtom.v1.NoxListChannelLogResponse
+	(*NoxChannelAdminActionRequest)(nil),          // 240: madtom.v1.NoxChannelAdminActionRequest
+	(*NoxChannelAdminActionResponse)(nil),         // 241: madtom.v1.NoxChannelAdminActionResponse
+	(*NoxChannelSpaceWorkspace)(nil),              // 242: madtom.v1.NoxChannelSpaceWorkspace
+	(*NoxChannelSpaceSandbox)(nil),                // 243: madtom.v1.NoxChannelSpaceSandbox
+	(*NoxChannelSpaceQuota)(nil),                  // 244: madtom.v1.NoxChannelSpaceQuota
+	(*NoxChannelSpaceJob)(nil),                    // 245: madtom.v1.NoxChannelSpaceJob
+	(*NoxGetChannelSpaceRequest)(nil),             // 246: madtom.v1.NoxGetChannelSpaceRequest
+	(*NoxGetChannelSpaceResponse)(nil),            // 247: madtom.v1.NoxGetChannelSpaceResponse
+	nil,                                           // 248: madtom.v1.NoxTelemetrySample.MetricsEntry
+	nil,                                           // 249: madtom.v1.NoxChatTraceEvent.AttributesEntry
+	nil,                                           // 250: madtom.v1.NoxDirectTurnEvent.AttributesEntry
+	nil,                                           // 251: madtom.v1.NoxTurnTagEvent.AttributesEntry
+	nil,                                           // 252: madtom.v1.NoxVectorPointItem.PayloadEntry
+	nil,                                           // 253: madtom.v1.NoxSandboxListVmsResponse.PoolsEntry
+	nil,                                           // 254: madtom.v1.NoxSandboxImageStatusResponse.VersionsInUseEntry
+	(*TransportCompressionStats)(nil),             // 255: madtom.v1.TransportCompressionStats
+	(*LogRecord)(nil),                             // 256: madtom.v1.LogRecord
+	(*RangeQueryRequest)(nil),                     // 257: madtom.v1.RangeQueryRequest
+	(*LogChunkQuery)(nil),                         // 258: madtom.v1.LogChunkQuery
+	(*RangeQueryResponse)(nil),                    // 259: madtom.v1.RangeQueryResponse
+	(*LogChunkResponse)(nil),                      // 260: madtom.v1.LogChunkResponse
 }
 var file_madtom_v1_noxchat_proto_depIdxs = []int32{
-	253, // 0: madtom.v1.NoxNodeStatusResponse.transport_stats:type_name -> madtom.v1.TransportCompressionStats
+	255, // 0: madtom.v1.NoxNodeStatusResponse.transport_stats:type_name -> madtom.v1.TransportCompressionStats
 	9,   // 1: madtom.v1.NoxStateChunkPayload.telemetry_samples:type_name -> madtom.v1.NoxTelemetrySample
 	68,  // 2: madtom.v1.NoxStateChunkPayload.job_events:type_name -> madtom.v1.NoxJobProgressEvent
 	27,  // 3: madtom.v1.NoxStateChunkPayload.live_turn_events:type_name -> madtom.v1.NoxTurnTagEvent
-	254, // 4: madtom.v1.NoxLogApiChunkPayload.log_records:type_name -> madtom.v1.LogRecord
+	256, // 4: madtom.v1.NoxLogApiChunkPayload.log_records:type_name -> madtom.v1.LogRecord
 	10,  // 5: madtom.v1.NoxLogApiChunkPayload.api_call_records:type_name -> madtom.v1.NoxRawApiCallRecord
-	246, // 6: madtom.v1.NoxTelemetrySample.metrics:type_name -> madtom.v1.NoxTelemetrySample.MetricsEntry
+	248, // 6: madtom.v1.NoxTelemetrySample.metrics:type_name -> madtom.v1.NoxTelemetrySample.MetricsEntry
 	15,  // 7: madtom.v1.NoxRawApiCallRecord.image_data_urls:type_name -> madtom.v1.NoxImageData
 	11,  // 8: madtom.v1.NoxRawApiCallRecord.trace_context:type_name -> madtom.v1.NoxTraceContext
 	11,  // 9: madtom.v1.NoxChatTraceEvent.trace_context:type_name -> madtom.v1.NoxTraceContext
-	247, // 10: madtom.v1.NoxChatTraceEvent.attributes:type_name -> madtom.v1.NoxChatTraceEvent.AttributesEntry
+	249, // 10: madtom.v1.NoxChatTraceEvent.attributes:type_name -> madtom.v1.NoxChatTraceEvent.AttributesEntry
 	10,  // 11: madtom.v1.NoxChatTraceResponse.calls:type_name -> madtom.v1.NoxRawApiCallRecord
 	12,  // 12: madtom.v1.NoxChatTraceResponse.events:type_name -> madtom.v1.NoxChatTraceEvent
 	23,  // 13: madtom.v1.NoxApiCallChunkResponse.chunks:type_name -> madtom.v1.NoxApiCallChunk
 	10,  // 14: madtom.v1.NoxApiCallRecordList.records:type_name -> madtom.v1.NoxRawApiCallRecord
 	15,  // 15: madtom.v1.NoxDirectMessageRequest.attachments:type_name -> madtom.v1.NoxImageData
-	248, // 16: madtom.v1.NoxDirectTurnEvent.attributes:type_name -> madtom.v1.NoxDirectTurnEvent.AttributesEntry
-	249, // 17: madtom.v1.NoxTurnTagEvent.attributes:type_name -> madtom.v1.NoxTurnTagEvent.AttributesEntry
+	250, // 16: madtom.v1.NoxDirectTurnEvent.attributes:type_name -> madtom.v1.NoxDirectTurnEvent.AttributesEntry
+	251, // 17: madtom.v1.NoxTurnTagEvent.attributes:type_name -> madtom.v1.NoxTurnTagEvent.AttributesEntry
 	29,  // 18: madtom.v1.NoxChatHistoryResponse.messages:type_name -> madtom.v1.NoxMessageItem
 	32,  // 19: madtom.v1.NoxListChatsResponse.chats:type_name -> madtom.v1.NoxChatItem
 	35,  // 20: madtom.v1.NoxMemoryQueryResponse.memories:type_name -> madtom.v1.NoxAtomicMemoryItem
@@ -21942,7 +22226,7 @@ var file_madtom_v1_noxchat_proto_depIdxs = []int32{
 	69,  // 29: madtom.v1.NoxDocGenSettings.sandbox:type_name -> madtom.v1.NoxDocGenSandboxSettings
 	68,  // 30: madtom.v1.NoxActiveJobsResponse.active_jobs:type_name -> madtom.v1.NoxJobProgressEvent
 	70,  // 31: madtom.v1.NoxActiveJobsResponse.doc_gen:type_name -> madtom.v1.NoxDocGenSettings
-	250, // 32: madtom.v1.NoxVectorPointItem.payload:type_name -> madtom.v1.NoxVectorPointItem.PayloadEntry
+	252, // 32: madtom.v1.NoxVectorPointItem.payload:type_name -> madtom.v1.NoxVectorPointItem.PayloadEntry
 	29,  // 33: madtom.v1.NoxVectorPointItem.related_messages:type_name -> madtom.v1.NoxMessageItem
 	73,  // 34: madtom.v1.NoxVectorInspectResponse.target_point:type_name -> madtom.v1.NoxVectorPointItem
 	73,  // 35: madtom.v1.NoxVectorInspectResponse.neighbors:type_name -> madtom.v1.NoxVectorPointItem
@@ -21967,7 +22251,7 @@ var file_madtom_v1_noxchat_proto_depIdxs = []int32{
 	122, // 54: madtom.v1.NoxSandboxVmInfo.sessions:type_name -> madtom.v1.NoxSandboxSession
 	123, // 55: madtom.v1.NoxSandboxVmInfo.jobs:type_name -> madtom.v1.NoxSandboxJob
 	124, // 56: madtom.v1.NoxSandboxListVmsResponse.vms:type_name -> madtom.v1.NoxSandboxVmInfo
-	251, // 57: madtom.v1.NoxSandboxListVmsResponse.pools:type_name -> madtom.v1.NoxSandboxListVmsResponse.PoolsEntry
+	253, // 57: madtom.v1.NoxSandboxListVmsResponse.pools:type_name -> madtom.v1.NoxSandboxListVmsResponse.PoolsEntry
 	126, // 58: madtom.v1.NoxSandboxListVmsResponse.totals:type_name -> madtom.v1.NoxSandboxTotals
 	127, // 59: madtom.v1.NoxSandboxListVmsResponse.host:type_name -> madtom.v1.NoxSandboxHost
 	128, // 60: madtom.v1.NoxSandboxListFilesResponse.entries:type_name -> madtom.v1.NoxSandboxFileEntry
@@ -21976,7 +22260,7 @@ var file_madtom_v1_noxchat_proto_depIdxs = []int32{
 	132, // 63: madtom.v1.NoxSandboxImageStatusResponse.last_build:type_name -> madtom.v1.NoxSandboxLastBuild
 	131, // 64: madtom.v1.NoxSandboxImageStatusResponse.packages:type_name -> madtom.v1.NoxSandboxPackages
 	131, // 65: madtom.v1.NoxSandboxImageStatusResponse.pending_packages:type_name -> madtom.v1.NoxSandboxPackages
-	252, // 66: madtom.v1.NoxSandboxImageStatusResponse.versions_in_use:type_name -> madtom.v1.NoxSandboxImageStatusResponse.VersionsInUseEntry
+	254, // 66: madtom.v1.NoxSandboxImageStatusResponse.versions_in_use:type_name -> madtom.v1.NoxSandboxImageStatusResponse.VersionsInUseEntry
 	133, // 67: madtom.v1.NoxSandboxListRunsResponse.runs:type_name -> madtom.v1.NoxSandboxRun
 	159, // 68: madtom.v1.NoxAutomationStatusResponse.chats:type_name -> madtom.v1.NoxAutomationChatStatus
 	161, // 69: madtom.v1.NoxListPreprocessorsResponse.preprocessors:type_name -> madtom.v1.NoxAutomationPreprocessor
@@ -21997,214 +22281,216 @@ var file_madtom_v1_noxchat_proto_depIdxs = []int32{
 	195, // 84: madtom.v1.NoxAgySessionsResponse.rebuilds:type_name -> madtom.v1.NoxAgyRebuildCounts
 	197, // 85: madtom.v1.NoxAgySessionsResponse.input_tokens:type_name -> madtom.v1.NoxAgyInputTokensByKind
 	198, // 86: madtom.v1.NoxAgySessionsResponse.sessions:type_name -> madtom.v1.NoxAgySession
-	200, // 87: madtom.v1.NoxBan.history:type_name -> madtom.v1.NoxBanEvent
-	201, // 88: madtom.v1.NoxBanListResponse.bans:type_name -> madtom.v1.NoxBan
-	208, // 89: madtom.v1.NoxDevNote.replies:type_name -> madtom.v1.NoxDevNoteReply
-	209, // 90: madtom.v1.NoxListDevNotesResponse.notes:type_name -> madtom.v1.NoxDevNote
-	209, // 91: madtom.v1.NoxDevNoteActionResponse.note:type_name -> madtom.v1.NoxDevNote
-	214, // 92: madtom.v1.NoxListModerationChatsResponse.chats:type_name -> madtom.v1.NoxModerationChat
-	214, // 93: madtom.v1.NoxGetModerationChatResponse.chat:type_name -> madtom.v1.NoxModerationChat
-	215, // 94: madtom.v1.NoxGetModerationChatResponse.rules:type_name -> madtom.v1.NoxModerationRule
-	216, // 95: madtom.v1.NoxGetModerationChatResponse.warnings:type_name -> madtom.v1.NoxModerationWarning
-	217, // 96: madtom.v1.NoxGetModerationChatResponse.ignores:type_name -> madtom.v1.NoxModerationIgnore
-	218, // 97: madtom.v1.NoxGetModerationChatResponse.preprocessors:type_name -> madtom.v1.NoxModerationPreprocessor
-	219, // 98: madtom.v1.NoxListModerationLogResponse.entries:type_name -> madtom.v1.NoxModerationLogEntry
-	228, // 99: madtom.v1.NoxListChannelsResponse.channels:type_name -> madtom.v1.NoxChannel
-	228, // 100: madtom.v1.NoxGetChannelResponse.channel:type_name -> madtom.v1.NoxChannel
-	229, // 101: madtom.v1.NoxGetChannelResponse.recent_posts:type_name -> madtom.v1.NoxChannelPost
-	230, // 102: madtom.v1.NoxGetChannelResponse.drafts:type_name -> madtom.v1.NoxChannelDraft
-	231, // 103: madtom.v1.NoxListChannelLogResponse.entries:type_name -> madtom.v1.NoxChannelLogEntry
-	240, // 104: madtom.v1.NoxGetChannelSpaceResponse.workspace:type_name -> madtom.v1.NoxChannelSpaceWorkspace
-	241, // 105: madtom.v1.NoxGetChannelSpaceResponse.sandbox:type_name -> madtom.v1.NoxChannelSpaceSandbox
-	242, // 106: madtom.v1.NoxGetChannelSpaceResponse.quota_left:type_name -> madtom.v1.NoxChannelSpaceQuota
-	243, // 107: madtom.v1.NoxGetChannelSpaceResponse.jobs:type_name -> madtom.v1.NoxChannelSpaceJob
-	231, // 108: madtom.v1.NoxGetChannelSpaceResponse.actions:type_name -> madtom.v1.NoxChannelLogEntry
-	125, // 109: madtom.v1.NoxSandboxListVmsResponse.PoolsEntry.value:type_name -> madtom.v1.NoxSandboxPool
-	0,   // 110: madtom.v1.NoxChatControlService.GetNodeStatus:input_type -> madtom.v1.NoxNodeStatusRequest
-	2,   // 111: madtom.v1.NoxChatControlService.UpdateControlConfig:input_type -> madtom.v1.NoxUpdateControlConfigRequest
-	3,   // 112: madtom.v1.NoxChatControlService.SubscribeState:input_type -> madtom.v1.NoxStateSubscriptionRequest
-	6,   // 113: madtom.v1.NoxChatControlService.SubscribeLogsAndApi:input_type -> madtom.v1.NoxLogApiSubscriptionRequest
-	255, // 114: madtom.v1.NoxChatControlService.QueryTelemetryRange:input_type -> madtom.v1.RangeQueryRequest
-	16,  // 115: madtom.v1.NoxChatControlService.GetSpoolStats:input_type -> madtom.v1.NoxSpoolStatsRequest
-	104, // 116: madtom.v1.NoxChatControlService.SearchLogs:input_type -> madtom.v1.NoxSearchLogsRequest
-	256, // 117: madtom.v1.NoxChatControlService.QueryLogChunks:input_type -> madtom.v1.LogChunkQuery
-	18,  // 118: madtom.v1.NoxChatControlService.QueryApiCallChunks:input_type -> madtom.v1.NoxApiCallChunkQuery
-	19,  // 119: madtom.v1.NoxChatControlService.GetApiCallDetail:input_type -> madtom.v1.NoxApiCallDetailRequest
-	13,  // 120: madtom.v1.NoxChatControlService.QueryChatTrace:input_type -> madtom.v1.NoxChatTraceRequest
-	21,  // 121: madtom.v1.NoxChatControlService.ClearSpool:input_type -> madtom.v1.NoxClearSpoolRequest
-	25,  // 122: madtom.v1.NoxChatControlService.SendDirectMessage:input_type -> madtom.v1.NoxDirectMessageRequest
-	28,  // 123: madtom.v1.NoxChatControlService.GetChatHistory:input_type -> madtom.v1.NoxChatHistoryRequest
-	31,  // 124: madtom.v1.NoxChatControlService.ListChats:input_type -> madtom.v1.NoxListChatsRequest
-	34,  // 125: madtom.v1.NoxChatControlService.QueryMemories:input_type -> madtom.v1.NoxMemoryQueryRequest
-	37,  // 126: madtom.v1.NoxChatControlService.SearchMemoriesHybrid:input_type -> madtom.v1.NoxHybridSearchRequest
-	40,  // 127: madtom.v1.NoxChatControlService.UpsertMemory:input_type -> madtom.v1.NoxUpsertMemoryRequest
-	41,  // 128: madtom.v1.NoxChatControlService.DeleteMemory:input_type -> madtom.v1.NoxDeleteMemoryRequest
-	46,  // 129: madtom.v1.NoxChatControlService.ListMemoryMerges:input_type -> madtom.v1.NoxMemoryMergeListRequest
-	48,  // 130: madtom.v1.NoxChatControlService.MemoryMergeAction:input_type -> madtom.v1.NoxMemoryMergeActionRequest
-	50,  // 131: madtom.v1.NoxChatControlService.ListHotMemories:input_type -> madtom.v1.NoxHotMemoryRequest
-	53,  // 132: madtom.v1.NoxChatControlService.UpsertHotMemory:input_type -> madtom.v1.NoxUpsertHotMemoryRequest
-	54,  // 133: madtom.v1.NoxChatControlService.DeleteHotMemory:input_type -> madtom.v1.NoxDeleteHotMemoryRequest
-	55,  // 134: madtom.v1.NoxChatControlService.QueryMediaLibrary:input_type -> madtom.v1.NoxMediaQueryRequest
-	60,  // 135: madtom.v1.NoxChatControlService.GetMediaAssetPreview:input_type -> madtom.v1.NoxMediaPreviewRequest
-	62,  // 136: madtom.v1.NoxChatControlService.MutateMediaItem:input_type -> madtom.v1.NoxMediaMutationRequest
-	63,  // 137: madtom.v1.NoxChatControlService.ManageMediaPin:input_type -> madtom.v1.NoxMediaPinRequest
-	65,  // 138: madtom.v1.NoxChatControlService.TriggerStickerPackAnalysis:input_type -> madtom.v1.NoxAnalyzePackRequest
-	59,  // 139: madtom.v1.NoxChatControlService.ForceAddSticker:input_type -> madtom.v1.NoxForceAddStickerRequest
-	67,  // 140: madtom.v1.NoxChatControlService.GetActiveJobs:input_type -> madtom.v1.NoxActiveJobsRequest
-	72,  // 141: madtom.v1.NoxChatControlService.InspectVectors:input_type -> madtom.v1.NoxVectorInspectRequest
-	76,  // 142: madtom.v1.NoxChatControlService.ListChatImages:input_type -> madtom.v1.NoxListChatImagesRequest
-	78,  // 143: madtom.v1.NoxChatControlService.GetChatImage:input_type -> madtom.v1.NoxGetChatImageRequest
-	80,  // 144: madtom.v1.NoxChatControlService.GetImageStorageStats:input_type -> madtom.v1.NoxImageStorageStatsRequest
-	83,  // 145: madtom.v1.NoxChatControlService.SweepChatImages:input_type -> madtom.v1.NoxSweepChatImagesRequest
-	86,  // 146: madtom.v1.NoxChatControlService.ListChatFiles:input_type -> madtom.v1.NoxListChatFilesRequest
-	88,  // 147: madtom.v1.NoxChatControlService.GetChatFilePreview:input_type -> madtom.v1.NoxGetChatFilePreviewRequest
-	90,  // 148: madtom.v1.NoxChatControlService.GetChatFileBytes:input_type -> madtom.v1.NoxGetChatFileBytesRequest
-	92,  // 149: madtom.v1.NoxChatControlService.GetWorkspaceStorageStats:input_type -> madtom.v1.NoxWorkspaceStorageStatsRequest
-	95,  // 150: madtom.v1.NoxChatControlService.SweepChatFiles:input_type -> madtom.v1.NoxSweepChatFilesRequest
-	98,  // 151: madtom.v1.NoxChatControlService.QueryUserProfiles:input_type -> madtom.v1.NoxUserProfileQueryRequest
-	100, // 152: madtom.v1.NoxChatControlService.SearchUserProfiles:input_type -> madtom.v1.NoxUserProfileSearchRequest
-	102, // 153: madtom.v1.NoxChatControlService.GetUserProfilePhoto:input_type -> madtom.v1.NoxUserProfilePhotoRequest
-	109, // 154: madtom.v1.NoxChatControlService.ListTips:input_type -> madtom.v1.NoxTipListRequest
-	112, // 155: madtom.v1.NoxChatControlService.SearchTips:input_type -> madtom.v1.NoxTipSearchRequest
-	114, // 156: madtom.v1.NoxChatControlService.AddTips:input_type -> madtom.v1.NoxAddTipsRequest
-	117, // 157: madtom.v1.NoxChatControlService.UpdateTip:input_type -> madtom.v1.NoxUpdateTipRequest
-	118, // 158: madtom.v1.NoxChatControlService.DeleteTips:input_type -> madtom.v1.NoxDeleteTipsRequest
-	120, // 159: madtom.v1.NoxChatControlService.TestTips:input_type -> madtom.v1.NoxTestTipsRequest
-	134, // 160: madtom.v1.NoxChatControlService.ListSandboxVms:input_type -> madtom.v1.NoxSandboxListVmsRequest
-	136, // 161: madtom.v1.NoxChatControlService.SandboxVmAction:input_type -> madtom.v1.NoxSandboxVmActionRequest
-	138, // 162: madtom.v1.NoxChatControlService.ListSandboxFiles:input_type -> madtom.v1.NoxSandboxListFilesRequest
-	140, // 163: madtom.v1.NoxChatControlService.ReadSandboxText:input_type -> madtom.v1.NoxSandboxReadTextRequest
-	142, // 164: madtom.v1.NoxChatControlService.PreviewSandboxFile:input_type -> madtom.v1.NoxSandboxPreviewFileRequest
-	144, // 165: madtom.v1.NoxChatControlService.ListSandboxBackups:input_type -> madtom.v1.NoxSandboxListBackupsRequest
-	146, // 166: madtom.v1.NoxChatControlService.RestoreSandboxBackup:input_type -> madtom.v1.NoxSandboxRestoreBackupRequest
-	148, // 167: madtom.v1.NoxChatControlService.ListSandboxLibraryRequests:input_type -> madtom.v1.NoxSandboxListLibraryRequestsRequest
-	150, // 168: madtom.v1.NoxChatControlService.DecideSandboxLibrary:input_type -> madtom.v1.NoxSandboxDecideLibraryRequest
-	152, // 169: madtom.v1.NoxChatControlService.GetSandboxImageStatus:input_type -> madtom.v1.NoxSandboxImageStatusRequest
-	154, // 170: madtom.v1.NoxChatControlService.RebuildSandboxImage:input_type -> madtom.v1.NoxSandboxRebuildImageRequest
-	156, // 171: madtom.v1.NoxChatControlService.ListSandboxRuns:input_type -> madtom.v1.NoxSandboxListRunsRequest
-	158, // 172: madtom.v1.NoxChatControlService.GetAutomationStatus:input_type -> madtom.v1.NoxAutomationStatusRequest
-	162, // 173: madtom.v1.NoxChatControlService.ListPreprocessors:input_type -> madtom.v1.NoxListPreprocessorsRequest
-	164, // 174: madtom.v1.NoxChatControlService.GetPreprocessor:input_type -> madtom.v1.NoxGetPreprocessorRequest
-	166, // 175: madtom.v1.NoxChatControlService.PreprocessorAction:input_type -> madtom.v1.NoxPreprocessorActionRequest
-	168, // 176: madtom.v1.NoxChatControlService.ListPreprocessorLogs:input_type -> madtom.v1.NoxListPreprocessorLogsRequest
-	172, // 177: madtom.v1.NoxChatControlService.ListCrons:input_type -> madtom.v1.NoxListCronsRequest
-	174, // 178: madtom.v1.NoxChatControlService.CronAction:input_type -> madtom.v1.NoxCronActionRequest
-	175, // 179: madtom.v1.NoxChatControlService.ListUserQuotas:input_type -> madtom.v1.NoxListUserQuotasRequest
-	180, // 180: madtom.v1.NoxChatControlService.GetUserQuota:input_type -> madtom.v1.NoxGetUserQuotaRequest
-	183, // 181: madtom.v1.NoxChatControlService.SetUserQuota:input_type -> madtom.v1.NoxSetUserQuotaRequest
-	185, // 182: madtom.v1.NoxChatControlService.ListQuotaSubjects:input_type -> madtom.v1.NoxQuotaSubjectsRequest
-	188, // 183: madtom.v1.NoxChatControlService.GetQuotaLimits:input_type -> madtom.v1.NoxQuotaLimitsRequest
-	191, // 184: madtom.v1.NoxChatControlService.SetQuotaLimit:input_type -> madtom.v1.NoxSetQuotaLimitRequest
-	193, // 185: madtom.v1.NoxChatControlService.GetAgySessions:input_type -> madtom.v1.NoxAgySessionsRequest
-	202, // 186: madtom.v1.NoxChatControlService.ListBans:input_type -> madtom.v1.NoxBanListRequest
-	204, // 187: madtom.v1.NoxChatControlService.BanAction:input_type -> madtom.v1.NoxBanActionRequest
-	206, // 188: madtom.v1.NoxChatControlService.NoxLabCall:input_type -> madtom.v1.NoxLabCallRequest
-	210, // 189: madtom.v1.NoxChatControlService.ListDevNotes:input_type -> madtom.v1.NoxListDevNotesRequest
-	212, // 190: madtom.v1.NoxChatControlService.DevNoteAction:input_type -> madtom.v1.NoxDevNoteActionRequest
-	220, // 191: madtom.v1.NoxChatControlService.ListModerationChats:input_type -> madtom.v1.NoxListModerationChatsRequest
-	222, // 192: madtom.v1.NoxChatControlService.GetModerationChat:input_type -> madtom.v1.NoxGetModerationChatRequest
-	224, // 193: madtom.v1.NoxChatControlService.ListModerationLog:input_type -> madtom.v1.NoxListModerationLogRequest
-	226, // 194: madtom.v1.NoxChatControlService.ModerationAdminAction:input_type -> madtom.v1.NoxModerationAdminActionRequest
-	232, // 195: madtom.v1.NoxChatControlService.ListChannels:input_type -> madtom.v1.NoxListChannelsRequest
-	234, // 196: madtom.v1.NoxChatControlService.GetChannel:input_type -> madtom.v1.NoxGetChannelRequest
-	236, // 197: madtom.v1.NoxChatControlService.ListChannelLog:input_type -> madtom.v1.NoxListChannelLogRequest
-	238, // 198: madtom.v1.NoxChatControlService.ChannelAdminAction:input_type -> madtom.v1.NoxChannelAdminActionRequest
-	244, // 199: madtom.v1.NoxChatControlService.GetChannelSpace:input_type -> madtom.v1.NoxGetChannelSpaceRequest
-	1,   // 200: madtom.v1.NoxChatControlService.GetNodeStatus:output_type -> madtom.v1.NoxNodeStatusResponse
-	1,   // 201: madtom.v1.NoxChatControlService.UpdateControlConfig:output_type -> madtom.v1.NoxNodeStatusResponse
-	4,   // 202: madtom.v1.NoxChatControlService.SubscribeState:output_type -> madtom.v1.NoxStateChunk
-	7,   // 203: madtom.v1.NoxChatControlService.SubscribeLogsAndApi:output_type -> madtom.v1.NoxLogApiChunk
-	257, // 204: madtom.v1.NoxChatControlService.QueryTelemetryRange:output_type -> madtom.v1.RangeQueryResponse
-	17,  // 205: madtom.v1.NoxChatControlService.GetSpoolStats:output_type -> madtom.v1.NoxSpoolStatsResponse
-	106, // 206: madtom.v1.NoxChatControlService.SearchLogs:output_type -> madtom.v1.NoxSearchLogsResponse
-	258, // 207: madtom.v1.NoxChatControlService.QueryLogChunks:output_type -> madtom.v1.LogChunkResponse
-	20,  // 208: madtom.v1.NoxChatControlService.QueryApiCallChunks:output_type -> madtom.v1.NoxApiCallChunkResponse
-	10,  // 209: madtom.v1.NoxChatControlService.GetApiCallDetail:output_type -> madtom.v1.NoxRawApiCallRecord
-	14,  // 210: madtom.v1.NoxChatControlService.QueryChatTrace:output_type -> madtom.v1.NoxChatTraceResponse
-	22,  // 211: madtom.v1.NoxChatControlService.ClearSpool:output_type -> madtom.v1.NoxClearSpoolResponse
-	26,  // 212: madtom.v1.NoxChatControlService.SendDirectMessage:output_type -> madtom.v1.NoxDirectTurnEvent
-	30,  // 213: madtom.v1.NoxChatControlService.GetChatHistory:output_type -> madtom.v1.NoxChatHistoryResponse
-	33,  // 214: madtom.v1.NoxChatControlService.ListChats:output_type -> madtom.v1.NoxListChatsResponse
-	36,  // 215: madtom.v1.NoxChatControlService.QueryMemories:output_type -> madtom.v1.NoxMemoryQueryResponse
-	39,  // 216: madtom.v1.NoxChatControlService.SearchMemoriesHybrid:output_type -> madtom.v1.NoxHybridSearchResponse
-	42,  // 217: madtom.v1.NoxChatControlService.UpsertMemory:output_type -> madtom.v1.NoxMemoryMutationResponse
-	42,  // 218: madtom.v1.NoxChatControlService.DeleteMemory:output_type -> madtom.v1.NoxMemoryMutationResponse
-	47,  // 219: madtom.v1.NoxChatControlService.ListMemoryMerges:output_type -> madtom.v1.NoxMemoryMergeListResponse
-	49,  // 220: madtom.v1.NoxChatControlService.MemoryMergeAction:output_type -> madtom.v1.NoxMemoryMergeActionResponse
-	52,  // 221: madtom.v1.NoxChatControlService.ListHotMemories:output_type -> madtom.v1.NoxHotMemoryResponse
-	52,  // 222: madtom.v1.NoxChatControlService.UpsertHotMemory:output_type -> madtom.v1.NoxHotMemoryResponse
-	52,  // 223: madtom.v1.NoxChatControlService.DeleteHotMemory:output_type -> madtom.v1.NoxHotMemoryResponse
-	57,  // 224: madtom.v1.NoxChatControlService.QueryMediaLibrary:output_type -> madtom.v1.NoxMediaQueryResponse
-	61,  // 225: madtom.v1.NoxChatControlService.GetMediaAssetPreview:output_type -> madtom.v1.NoxMediaPreviewResponse
-	64,  // 226: madtom.v1.NoxChatControlService.MutateMediaItem:output_type -> madtom.v1.NoxMediaMutationResponse
-	64,  // 227: madtom.v1.NoxChatControlService.ManageMediaPin:output_type -> madtom.v1.NoxMediaMutationResponse
-	66,  // 228: madtom.v1.NoxChatControlService.TriggerStickerPackAnalysis:output_type -> madtom.v1.NoxAnalyzePackResponse
-	64,  // 229: madtom.v1.NoxChatControlService.ForceAddSticker:output_type -> madtom.v1.NoxMediaMutationResponse
-	71,  // 230: madtom.v1.NoxChatControlService.GetActiveJobs:output_type -> madtom.v1.NoxActiveJobsResponse
-	74,  // 231: madtom.v1.NoxChatControlService.InspectVectors:output_type -> madtom.v1.NoxVectorInspectResponse
-	77,  // 232: madtom.v1.NoxChatControlService.ListChatImages:output_type -> madtom.v1.NoxListChatImagesResponse
-	79,  // 233: madtom.v1.NoxChatControlService.GetChatImage:output_type -> madtom.v1.NoxGetChatImageResponse
-	82,  // 234: madtom.v1.NoxChatControlService.GetImageStorageStats:output_type -> madtom.v1.NoxImageStorageStatsResponse
-	84,  // 235: madtom.v1.NoxChatControlService.SweepChatImages:output_type -> madtom.v1.NoxSweepChatImagesResponse
-	87,  // 236: madtom.v1.NoxChatControlService.ListChatFiles:output_type -> madtom.v1.NoxListChatFilesResponse
-	89,  // 237: madtom.v1.NoxChatControlService.GetChatFilePreview:output_type -> madtom.v1.NoxGetChatFilePreviewResponse
-	91,  // 238: madtom.v1.NoxChatControlService.GetChatFileBytes:output_type -> madtom.v1.NoxGetChatFileBytesResponse
-	94,  // 239: madtom.v1.NoxChatControlService.GetWorkspaceStorageStats:output_type -> madtom.v1.NoxWorkspaceStorageStatsResponse
-	96,  // 240: madtom.v1.NoxChatControlService.SweepChatFiles:output_type -> madtom.v1.NoxSweepChatFilesResponse
-	99,  // 241: madtom.v1.NoxChatControlService.QueryUserProfiles:output_type -> madtom.v1.NoxUserProfileQueryResponse
-	101, // 242: madtom.v1.NoxChatControlService.SearchUserProfiles:output_type -> madtom.v1.NoxUserProfileSearchResponse
-	103, // 243: madtom.v1.NoxChatControlService.GetUserProfilePhoto:output_type -> madtom.v1.NoxUserProfilePhotoResponse
-	110, // 244: madtom.v1.NoxChatControlService.ListTips:output_type -> madtom.v1.NoxTipListResponse
-	113, // 245: madtom.v1.NoxChatControlService.SearchTips:output_type -> madtom.v1.NoxTipSearchResponse
-	116, // 246: madtom.v1.NoxChatControlService.AddTips:output_type -> madtom.v1.NoxAddTipsResponse
-	119, // 247: madtom.v1.NoxChatControlService.UpdateTip:output_type -> madtom.v1.NoxTipMutationResponse
-	119, // 248: madtom.v1.NoxChatControlService.DeleteTips:output_type -> madtom.v1.NoxTipMutationResponse
-	121, // 249: madtom.v1.NoxChatControlService.TestTips:output_type -> madtom.v1.NoxTestTipsResponse
-	135, // 250: madtom.v1.NoxChatControlService.ListSandboxVms:output_type -> madtom.v1.NoxSandboxListVmsResponse
-	137, // 251: madtom.v1.NoxChatControlService.SandboxVmAction:output_type -> madtom.v1.NoxSandboxVmActionResponse
-	139, // 252: madtom.v1.NoxChatControlService.ListSandboxFiles:output_type -> madtom.v1.NoxSandboxListFilesResponse
-	141, // 253: madtom.v1.NoxChatControlService.ReadSandboxText:output_type -> madtom.v1.NoxSandboxReadTextResponse
-	143, // 254: madtom.v1.NoxChatControlService.PreviewSandboxFile:output_type -> madtom.v1.NoxSandboxPreviewFileResponse
-	145, // 255: madtom.v1.NoxChatControlService.ListSandboxBackups:output_type -> madtom.v1.NoxSandboxListBackupsResponse
-	147, // 256: madtom.v1.NoxChatControlService.RestoreSandboxBackup:output_type -> madtom.v1.NoxSandboxRestoreBackupResponse
-	149, // 257: madtom.v1.NoxChatControlService.ListSandboxLibraryRequests:output_type -> madtom.v1.NoxSandboxListLibraryRequestsResponse
-	151, // 258: madtom.v1.NoxChatControlService.DecideSandboxLibrary:output_type -> madtom.v1.NoxSandboxDecideLibraryResponse
-	153, // 259: madtom.v1.NoxChatControlService.GetSandboxImageStatus:output_type -> madtom.v1.NoxSandboxImageStatusResponse
-	155, // 260: madtom.v1.NoxChatControlService.RebuildSandboxImage:output_type -> madtom.v1.NoxSandboxRebuildImageResponse
-	157, // 261: madtom.v1.NoxChatControlService.ListSandboxRuns:output_type -> madtom.v1.NoxSandboxListRunsResponse
-	160, // 262: madtom.v1.NoxChatControlService.GetAutomationStatus:output_type -> madtom.v1.NoxAutomationStatusResponse
-	163, // 263: madtom.v1.NoxChatControlService.ListPreprocessors:output_type -> madtom.v1.NoxListPreprocessorsResponse
-	165, // 264: madtom.v1.NoxChatControlService.GetPreprocessor:output_type -> madtom.v1.NoxGetPreprocessorResponse
-	167, // 265: madtom.v1.NoxChatControlService.PreprocessorAction:output_type -> madtom.v1.NoxAutomationActionResponse
-	170, // 266: madtom.v1.NoxChatControlService.ListPreprocessorLogs:output_type -> madtom.v1.NoxListPreprocessorLogsResponse
-	173, // 267: madtom.v1.NoxChatControlService.ListCrons:output_type -> madtom.v1.NoxListCronsResponse
-	167, // 268: madtom.v1.NoxChatControlService.CronAction:output_type -> madtom.v1.NoxAutomationActionResponse
-	179, // 269: madtom.v1.NoxChatControlService.ListUserQuotas:output_type -> madtom.v1.NoxListUserQuotasResponse
-	182, // 270: madtom.v1.NoxChatControlService.GetUserQuota:output_type -> madtom.v1.NoxGetUserQuotaResponse
-	184, // 271: madtom.v1.NoxChatControlService.SetUserQuota:output_type -> madtom.v1.NoxSetUserQuotaResponse
-	187, // 272: madtom.v1.NoxChatControlService.ListQuotaSubjects:output_type -> madtom.v1.NoxQuotaSubjectsResponse
-	190, // 273: madtom.v1.NoxChatControlService.GetQuotaLimits:output_type -> madtom.v1.NoxQuotaLimitsResponse
-	192, // 274: madtom.v1.NoxChatControlService.SetQuotaLimit:output_type -> madtom.v1.NoxSetQuotaLimitResponse
-	199, // 275: madtom.v1.NoxChatControlService.GetAgySessions:output_type -> madtom.v1.NoxAgySessionsResponse
-	203, // 276: madtom.v1.NoxChatControlService.ListBans:output_type -> madtom.v1.NoxBanListResponse
-	205, // 277: madtom.v1.NoxChatControlService.BanAction:output_type -> madtom.v1.NoxBanActionResponse
-	207, // 278: madtom.v1.NoxChatControlService.NoxLabCall:output_type -> madtom.v1.NoxLabCallResponse
-	211, // 279: madtom.v1.NoxChatControlService.ListDevNotes:output_type -> madtom.v1.NoxListDevNotesResponse
-	213, // 280: madtom.v1.NoxChatControlService.DevNoteAction:output_type -> madtom.v1.NoxDevNoteActionResponse
-	221, // 281: madtom.v1.NoxChatControlService.ListModerationChats:output_type -> madtom.v1.NoxListModerationChatsResponse
-	223, // 282: madtom.v1.NoxChatControlService.GetModerationChat:output_type -> madtom.v1.NoxGetModerationChatResponse
-	225, // 283: madtom.v1.NoxChatControlService.ListModerationLog:output_type -> madtom.v1.NoxListModerationLogResponse
-	227, // 284: madtom.v1.NoxChatControlService.ModerationAdminAction:output_type -> madtom.v1.NoxModerationAdminActionResponse
-	233, // 285: madtom.v1.NoxChatControlService.ListChannels:output_type -> madtom.v1.NoxListChannelsResponse
-	235, // 286: madtom.v1.NoxChatControlService.GetChannel:output_type -> madtom.v1.NoxGetChannelResponse
-	237, // 287: madtom.v1.NoxChatControlService.ListChannelLog:output_type -> madtom.v1.NoxListChannelLogResponse
-	239, // 288: madtom.v1.NoxChatControlService.ChannelAdminAction:output_type -> madtom.v1.NoxChannelAdminActionResponse
-	245, // 289: madtom.v1.NoxChatControlService.GetChannelSpace:output_type -> madtom.v1.NoxGetChannelSpaceResponse
-	200, // [200:290] is the sub-list for method output_type
-	110, // [110:200] is the sub-list for method input_type
-	110, // [110:110] is the sub-list for extension type_name
-	110, // [110:110] is the sub-list for extension extendee
-	0,   // [0:110] is the sub-list for field type_name
+	199, // 87: madtom.v1.NoxAgySessionsResponse.windows:type_name -> madtom.v1.NoxApiWindow
+	200, // 88: madtom.v1.NoxAgySessionsResponse.window_counters:type_name -> madtom.v1.NoxApiWindowCounters
+	202, // 89: madtom.v1.NoxBan.history:type_name -> madtom.v1.NoxBanEvent
+	203, // 90: madtom.v1.NoxBanListResponse.bans:type_name -> madtom.v1.NoxBan
+	210, // 91: madtom.v1.NoxDevNote.replies:type_name -> madtom.v1.NoxDevNoteReply
+	211, // 92: madtom.v1.NoxListDevNotesResponse.notes:type_name -> madtom.v1.NoxDevNote
+	211, // 93: madtom.v1.NoxDevNoteActionResponse.note:type_name -> madtom.v1.NoxDevNote
+	216, // 94: madtom.v1.NoxListModerationChatsResponse.chats:type_name -> madtom.v1.NoxModerationChat
+	216, // 95: madtom.v1.NoxGetModerationChatResponse.chat:type_name -> madtom.v1.NoxModerationChat
+	217, // 96: madtom.v1.NoxGetModerationChatResponse.rules:type_name -> madtom.v1.NoxModerationRule
+	218, // 97: madtom.v1.NoxGetModerationChatResponse.warnings:type_name -> madtom.v1.NoxModerationWarning
+	219, // 98: madtom.v1.NoxGetModerationChatResponse.ignores:type_name -> madtom.v1.NoxModerationIgnore
+	220, // 99: madtom.v1.NoxGetModerationChatResponse.preprocessors:type_name -> madtom.v1.NoxModerationPreprocessor
+	221, // 100: madtom.v1.NoxListModerationLogResponse.entries:type_name -> madtom.v1.NoxModerationLogEntry
+	230, // 101: madtom.v1.NoxListChannelsResponse.channels:type_name -> madtom.v1.NoxChannel
+	230, // 102: madtom.v1.NoxGetChannelResponse.channel:type_name -> madtom.v1.NoxChannel
+	231, // 103: madtom.v1.NoxGetChannelResponse.recent_posts:type_name -> madtom.v1.NoxChannelPost
+	232, // 104: madtom.v1.NoxGetChannelResponse.drafts:type_name -> madtom.v1.NoxChannelDraft
+	233, // 105: madtom.v1.NoxListChannelLogResponse.entries:type_name -> madtom.v1.NoxChannelLogEntry
+	242, // 106: madtom.v1.NoxGetChannelSpaceResponse.workspace:type_name -> madtom.v1.NoxChannelSpaceWorkspace
+	243, // 107: madtom.v1.NoxGetChannelSpaceResponse.sandbox:type_name -> madtom.v1.NoxChannelSpaceSandbox
+	244, // 108: madtom.v1.NoxGetChannelSpaceResponse.quota_left:type_name -> madtom.v1.NoxChannelSpaceQuota
+	245, // 109: madtom.v1.NoxGetChannelSpaceResponse.jobs:type_name -> madtom.v1.NoxChannelSpaceJob
+	233, // 110: madtom.v1.NoxGetChannelSpaceResponse.actions:type_name -> madtom.v1.NoxChannelLogEntry
+	125, // 111: madtom.v1.NoxSandboxListVmsResponse.PoolsEntry.value:type_name -> madtom.v1.NoxSandboxPool
+	0,   // 112: madtom.v1.NoxChatControlService.GetNodeStatus:input_type -> madtom.v1.NoxNodeStatusRequest
+	2,   // 113: madtom.v1.NoxChatControlService.UpdateControlConfig:input_type -> madtom.v1.NoxUpdateControlConfigRequest
+	3,   // 114: madtom.v1.NoxChatControlService.SubscribeState:input_type -> madtom.v1.NoxStateSubscriptionRequest
+	6,   // 115: madtom.v1.NoxChatControlService.SubscribeLogsAndApi:input_type -> madtom.v1.NoxLogApiSubscriptionRequest
+	257, // 116: madtom.v1.NoxChatControlService.QueryTelemetryRange:input_type -> madtom.v1.RangeQueryRequest
+	16,  // 117: madtom.v1.NoxChatControlService.GetSpoolStats:input_type -> madtom.v1.NoxSpoolStatsRequest
+	104, // 118: madtom.v1.NoxChatControlService.SearchLogs:input_type -> madtom.v1.NoxSearchLogsRequest
+	258, // 119: madtom.v1.NoxChatControlService.QueryLogChunks:input_type -> madtom.v1.LogChunkQuery
+	18,  // 120: madtom.v1.NoxChatControlService.QueryApiCallChunks:input_type -> madtom.v1.NoxApiCallChunkQuery
+	19,  // 121: madtom.v1.NoxChatControlService.GetApiCallDetail:input_type -> madtom.v1.NoxApiCallDetailRequest
+	13,  // 122: madtom.v1.NoxChatControlService.QueryChatTrace:input_type -> madtom.v1.NoxChatTraceRequest
+	21,  // 123: madtom.v1.NoxChatControlService.ClearSpool:input_type -> madtom.v1.NoxClearSpoolRequest
+	25,  // 124: madtom.v1.NoxChatControlService.SendDirectMessage:input_type -> madtom.v1.NoxDirectMessageRequest
+	28,  // 125: madtom.v1.NoxChatControlService.GetChatHistory:input_type -> madtom.v1.NoxChatHistoryRequest
+	31,  // 126: madtom.v1.NoxChatControlService.ListChats:input_type -> madtom.v1.NoxListChatsRequest
+	34,  // 127: madtom.v1.NoxChatControlService.QueryMemories:input_type -> madtom.v1.NoxMemoryQueryRequest
+	37,  // 128: madtom.v1.NoxChatControlService.SearchMemoriesHybrid:input_type -> madtom.v1.NoxHybridSearchRequest
+	40,  // 129: madtom.v1.NoxChatControlService.UpsertMemory:input_type -> madtom.v1.NoxUpsertMemoryRequest
+	41,  // 130: madtom.v1.NoxChatControlService.DeleteMemory:input_type -> madtom.v1.NoxDeleteMemoryRequest
+	46,  // 131: madtom.v1.NoxChatControlService.ListMemoryMerges:input_type -> madtom.v1.NoxMemoryMergeListRequest
+	48,  // 132: madtom.v1.NoxChatControlService.MemoryMergeAction:input_type -> madtom.v1.NoxMemoryMergeActionRequest
+	50,  // 133: madtom.v1.NoxChatControlService.ListHotMemories:input_type -> madtom.v1.NoxHotMemoryRequest
+	53,  // 134: madtom.v1.NoxChatControlService.UpsertHotMemory:input_type -> madtom.v1.NoxUpsertHotMemoryRequest
+	54,  // 135: madtom.v1.NoxChatControlService.DeleteHotMemory:input_type -> madtom.v1.NoxDeleteHotMemoryRequest
+	55,  // 136: madtom.v1.NoxChatControlService.QueryMediaLibrary:input_type -> madtom.v1.NoxMediaQueryRequest
+	60,  // 137: madtom.v1.NoxChatControlService.GetMediaAssetPreview:input_type -> madtom.v1.NoxMediaPreviewRequest
+	62,  // 138: madtom.v1.NoxChatControlService.MutateMediaItem:input_type -> madtom.v1.NoxMediaMutationRequest
+	63,  // 139: madtom.v1.NoxChatControlService.ManageMediaPin:input_type -> madtom.v1.NoxMediaPinRequest
+	65,  // 140: madtom.v1.NoxChatControlService.TriggerStickerPackAnalysis:input_type -> madtom.v1.NoxAnalyzePackRequest
+	59,  // 141: madtom.v1.NoxChatControlService.ForceAddSticker:input_type -> madtom.v1.NoxForceAddStickerRequest
+	67,  // 142: madtom.v1.NoxChatControlService.GetActiveJobs:input_type -> madtom.v1.NoxActiveJobsRequest
+	72,  // 143: madtom.v1.NoxChatControlService.InspectVectors:input_type -> madtom.v1.NoxVectorInspectRequest
+	76,  // 144: madtom.v1.NoxChatControlService.ListChatImages:input_type -> madtom.v1.NoxListChatImagesRequest
+	78,  // 145: madtom.v1.NoxChatControlService.GetChatImage:input_type -> madtom.v1.NoxGetChatImageRequest
+	80,  // 146: madtom.v1.NoxChatControlService.GetImageStorageStats:input_type -> madtom.v1.NoxImageStorageStatsRequest
+	83,  // 147: madtom.v1.NoxChatControlService.SweepChatImages:input_type -> madtom.v1.NoxSweepChatImagesRequest
+	86,  // 148: madtom.v1.NoxChatControlService.ListChatFiles:input_type -> madtom.v1.NoxListChatFilesRequest
+	88,  // 149: madtom.v1.NoxChatControlService.GetChatFilePreview:input_type -> madtom.v1.NoxGetChatFilePreviewRequest
+	90,  // 150: madtom.v1.NoxChatControlService.GetChatFileBytes:input_type -> madtom.v1.NoxGetChatFileBytesRequest
+	92,  // 151: madtom.v1.NoxChatControlService.GetWorkspaceStorageStats:input_type -> madtom.v1.NoxWorkspaceStorageStatsRequest
+	95,  // 152: madtom.v1.NoxChatControlService.SweepChatFiles:input_type -> madtom.v1.NoxSweepChatFilesRequest
+	98,  // 153: madtom.v1.NoxChatControlService.QueryUserProfiles:input_type -> madtom.v1.NoxUserProfileQueryRequest
+	100, // 154: madtom.v1.NoxChatControlService.SearchUserProfiles:input_type -> madtom.v1.NoxUserProfileSearchRequest
+	102, // 155: madtom.v1.NoxChatControlService.GetUserProfilePhoto:input_type -> madtom.v1.NoxUserProfilePhotoRequest
+	109, // 156: madtom.v1.NoxChatControlService.ListTips:input_type -> madtom.v1.NoxTipListRequest
+	112, // 157: madtom.v1.NoxChatControlService.SearchTips:input_type -> madtom.v1.NoxTipSearchRequest
+	114, // 158: madtom.v1.NoxChatControlService.AddTips:input_type -> madtom.v1.NoxAddTipsRequest
+	117, // 159: madtom.v1.NoxChatControlService.UpdateTip:input_type -> madtom.v1.NoxUpdateTipRequest
+	118, // 160: madtom.v1.NoxChatControlService.DeleteTips:input_type -> madtom.v1.NoxDeleteTipsRequest
+	120, // 161: madtom.v1.NoxChatControlService.TestTips:input_type -> madtom.v1.NoxTestTipsRequest
+	134, // 162: madtom.v1.NoxChatControlService.ListSandboxVms:input_type -> madtom.v1.NoxSandboxListVmsRequest
+	136, // 163: madtom.v1.NoxChatControlService.SandboxVmAction:input_type -> madtom.v1.NoxSandboxVmActionRequest
+	138, // 164: madtom.v1.NoxChatControlService.ListSandboxFiles:input_type -> madtom.v1.NoxSandboxListFilesRequest
+	140, // 165: madtom.v1.NoxChatControlService.ReadSandboxText:input_type -> madtom.v1.NoxSandboxReadTextRequest
+	142, // 166: madtom.v1.NoxChatControlService.PreviewSandboxFile:input_type -> madtom.v1.NoxSandboxPreviewFileRequest
+	144, // 167: madtom.v1.NoxChatControlService.ListSandboxBackups:input_type -> madtom.v1.NoxSandboxListBackupsRequest
+	146, // 168: madtom.v1.NoxChatControlService.RestoreSandboxBackup:input_type -> madtom.v1.NoxSandboxRestoreBackupRequest
+	148, // 169: madtom.v1.NoxChatControlService.ListSandboxLibraryRequests:input_type -> madtom.v1.NoxSandboxListLibraryRequestsRequest
+	150, // 170: madtom.v1.NoxChatControlService.DecideSandboxLibrary:input_type -> madtom.v1.NoxSandboxDecideLibraryRequest
+	152, // 171: madtom.v1.NoxChatControlService.GetSandboxImageStatus:input_type -> madtom.v1.NoxSandboxImageStatusRequest
+	154, // 172: madtom.v1.NoxChatControlService.RebuildSandboxImage:input_type -> madtom.v1.NoxSandboxRebuildImageRequest
+	156, // 173: madtom.v1.NoxChatControlService.ListSandboxRuns:input_type -> madtom.v1.NoxSandboxListRunsRequest
+	158, // 174: madtom.v1.NoxChatControlService.GetAutomationStatus:input_type -> madtom.v1.NoxAutomationStatusRequest
+	162, // 175: madtom.v1.NoxChatControlService.ListPreprocessors:input_type -> madtom.v1.NoxListPreprocessorsRequest
+	164, // 176: madtom.v1.NoxChatControlService.GetPreprocessor:input_type -> madtom.v1.NoxGetPreprocessorRequest
+	166, // 177: madtom.v1.NoxChatControlService.PreprocessorAction:input_type -> madtom.v1.NoxPreprocessorActionRequest
+	168, // 178: madtom.v1.NoxChatControlService.ListPreprocessorLogs:input_type -> madtom.v1.NoxListPreprocessorLogsRequest
+	172, // 179: madtom.v1.NoxChatControlService.ListCrons:input_type -> madtom.v1.NoxListCronsRequest
+	174, // 180: madtom.v1.NoxChatControlService.CronAction:input_type -> madtom.v1.NoxCronActionRequest
+	175, // 181: madtom.v1.NoxChatControlService.ListUserQuotas:input_type -> madtom.v1.NoxListUserQuotasRequest
+	180, // 182: madtom.v1.NoxChatControlService.GetUserQuota:input_type -> madtom.v1.NoxGetUserQuotaRequest
+	183, // 183: madtom.v1.NoxChatControlService.SetUserQuota:input_type -> madtom.v1.NoxSetUserQuotaRequest
+	185, // 184: madtom.v1.NoxChatControlService.ListQuotaSubjects:input_type -> madtom.v1.NoxQuotaSubjectsRequest
+	188, // 185: madtom.v1.NoxChatControlService.GetQuotaLimits:input_type -> madtom.v1.NoxQuotaLimitsRequest
+	191, // 186: madtom.v1.NoxChatControlService.SetQuotaLimit:input_type -> madtom.v1.NoxSetQuotaLimitRequest
+	193, // 187: madtom.v1.NoxChatControlService.GetAgySessions:input_type -> madtom.v1.NoxAgySessionsRequest
+	204, // 188: madtom.v1.NoxChatControlService.ListBans:input_type -> madtom.v1.NoxBanListRequest
+	206, // 189: madtom.v1.NoxChatControlService.BanAction:input_type -> madtom.v1.NoxBanActionRequest
+	208, // 190: madtom.v1.NoxChatControlService.NoxLabCall:input_type -> madtom.v1.NoxLabCallRequest
+	212, // 191: madtom.v1.NoxChatControlService.ListDevNotes:input_type -> madtom.v1.NoxListDevNotesRequest
+	214, // 192: madtom.v1.NoxChatControlService.DevNoteAction:input_type -> madtom.v1.NoxDevNoteActionRequest
+	222, // 193: madtom.v1.NoxChatControlService.ListModerationChats:input_type -> madtom.v1.NoxListModerationChatsRequest
+	224, // 194: madtom.v1.NoxChatControlService.GetModerationChat:input_type -> madtom.v1.NoxGetModerationChatRequest
+	226, // 195: madtom.v1.NoxChatControlService.ListModerationLog:input_type -> madtom.v1.NoxListModerationLogRequest
+	228, // 196: madtom.v1.NoxChatControlService.ModerationAdminAction:input_type -> madtom.v1.NoxModerationAdminActionRequest
+	234, // 197: madtom.v1.NoxChatControlService.ListChannels:input_type -> madtom.v1.NoxListChannelsRequest
+	236, // 198: madtom.v1.NoxChatControlService.GetChannel:input_type -> madtom.v1.NoxGetChannelRequest
+	238, // 199: madtom.v1.NoxChatControlService.ListChannelLog:input_type -> madtom.v1.NoxListChannelLogRequest
+	240, // 200: madtom.v1.NoxChatControlService.ChannelAdminAction:input_type -> madtom.v1.NoxChannelAdminActionRequest
+	246, // 201: madtom.v1.NoxChatControlService.GetChannelSpace:input_type -> madtom.v1.NoxGetChannelSpaceRequest
+	1,   // 202: madtom.v1.NoxChatControlService.GetNodeStatus:output_type -> madtom.v1.NoxNodeStatusResponse
+	1,   // 203: madtom.v1.NoxChatControlService.UpdateControlConfig:output_type -> madtom.v1.NoxNodeStatusResponse
+	4,   // 204: madtom.v1.NoxChatControlService.SubscribeState:output_type -> madtom.v1.NoxStateChunk
+	7,   // 205: madtom.v1.NoxChatControlService.SubscribeLogsAndApi:output_type -> madtom.v1.NoxLogApiChunk
+	259, // 206: madtom.v1.NoxChatControlService.QueryTelemetryRange:output_type -> madtom.v1.RangeQueryResponse
+	17,  // 207: madtom.v1.NoxChatControlService.GetSpoolStats:output_type -> madtom.v1.NoxSpoolStatsResponse
+	106, // 208: madtom.v1.NoxChatControlService.SearchLogs:output_type -> madtom.v1.NoxSearchLogsResponse
+	260, // 209: madtom.v1.NoxChatControlService.QueryLogChunks:output_type -> madtom.v1.LogChunkResponse
+	20,  // 210: madtom.v1.NoxChatControlService.QueryApiCallChunks:output_type -> madtom.v1.NoxApiCallChunkResponse
+	10,  // 211: madtom.v1.NoxChatControlService.GetApiCallDetail:output_type -> madtom.v1.NoxRawApiCallRecord
+	14,  // 212: madtom.v1.NoxChatControlService.QueryChatTrace:output_type -> madtom.v1.NoxChatTraceResponse
+	22,  // 213: madtom.v1.NoxChatControlService.ClearSpool:output_type -> madtom.v1.NoxClearSpoolResponse
+	26,  // 214: madtom.v1.NoxChatControlService.SendDirectMessage:output_type -> madtom.v1.NoxDirectTurnEvent
+	30,  // 215: madtom.v1.NoxChatControlService.GetChatHistory:output_type -> madtom.v1.NoxChatHistoryResponse
+	33,  // 216: madtom.v1.NoxChatControlService.ListChats:output_type -> madtom.v1.NoxListChatsResponse
+	36,  // 217: madtom.v1.NoxChatControlService.QueryMemories:output_type -> madtom.v1.NoxMemoryQueryResponse
+	39,  // 218: madtom.v1.NoxChatControlService.SearchMemoriesHybrid:output_type -> madtom.v1.NoxHybridSearchResponse
+	42,  // 219: madtom.v1.NoxChatControlService.UpsertMemory:output_type -> madtom.v1.NoxMemoryMutationResponse
+	42,  // 220: madtom.v1.NoxChatControlService.DeleteMemory:output_type -> madtom.v1.NoxMemoryMutationResponse
+	47,  // 221: madtom.v1.NoxChatControlService.ListMemoryMerges:output_type -> madtom.v1.NoxMemoryMergeListResponse
+	49,  // 222: madtom.v1.NoxChatControlService.MemoryMergeAction:output_type -> madtom.v1.NoxMemoryMergeActionResponse
+	52,  // 223: madtom.v1.NoxChatControlService.ListHotMemories:output_type -> madtom.v1.NoxHotMemoryResponse
+	52,  // 224: madtom.v1.NoxChatControlService.UpsertHotMemory:output_type -> madtom.v1.NoxHotMemoryResponse
+	52,  // 225: madtom.v1.NoxChatControlService.DeleteHotMemory:output_type -> madtom.v1.NoxHotMemoryResponse
+	57,  // 226: madtom.v1.NoxChatControlService.QueryMediaLibrary:output_type -> madtom.v1.NoxMediaQueryResponse
+	61,  // 227: madtom.v1.NoxChatControlService.GetMediaAssetPreview:output_type -> madtom.v1.NoxMediaPreviewResponse
+	64,  // 228: madtom.v1.NoxChatControlService.MutateMediaItem:output_type -> madtom.v1.NoxMediaMutationResponse
+	64,  // 229: madtom.v1.NoxChatControlService.ManageMediaPin:output_type -> madtom.v1.NoxMediaMutationResponse
+	66,  // 230: madtom.v1.NoxChatControlService.TriggerStickerPackAnalysis:output_type -> madtom.v1.NoxAnalyzePackResponse
+	64,  // 231: madtom.v1.NoxChatControlService.ForceAddSticker:output_type -> madtom.v1.NoxMediaMutationResponse
+	71,  // 232: madtom.v1.NoxChatControlService.GetActiveJobs:output_type -> madtom.v1.NoxActiveJobsResponse
+	74,  // 233: madtom.v1.NoxChatControlService.InspectVectors:output_type -> madtom.v1.NoxVectorInspectResponse
+	77,  // 234: madtom.v1.NoxChatControlService.ListChatImages:output_type -> madtom.v1.NoxListChatImagesResponse
+	79,  // 235: madtom.v1.NoxChatControlService.GetChatImage:output_type -> madtom.v1.NoxGetChatImageResponse
+	82,  // 236: madtom.v1.NoxChatControlService.GetImageStorageStats:output_type -> madtom.v1.NoxImageStorageStatsResponse
+	84,  // 237: madtom.v1.NoxChatControlService.SweepChatImages:output_type -> madtom.v1.NoxSweepChatImagesResponse
+	87,  // 238: madtom.v1.NoxChatControlService.ListChatFiles:output_type -> madtom.v1.NoxListChatFilesResponse
+	89,  // 239: madtom.v1.NoxChatControlService.GetChatFilePreview:output_type -> madtom.v1.NoxGetChatFilePreviewResponse
+	91,  // 240: madtom.v1.NoxChatControlService.GetChatFileBytes:output_type -> madtom.v1.NoxGetChatFileBytesResponse
+	94,  // 241: madtom.v1.NoxChatControlService.GetWorkspaceStorageStats:output_type -> madtom.v1.NoxWorkspaceStorageStatsResponse
+	96,  // 242: madtom.v1.NoxChatControlService.SweepChatFiles:output_type -> madtom.v1.NoxSweepChatFilesResponse
+	99,  // 243: madtom.v1.NoxChatControlService.QueryUserProfiles:output_type -> madtom.v1.NoxUserProfileQueryResponse
+	101, // 244: madtom.v1.NoxChatControlService.SearchUserProfiles:output_type -> madtom.v1.NoxUserProfileSearchResponse
+	103, // 245: madtom.v1.NoxChatControlService.GetUserProfilePhoto:output_type -> madtom.v1.NoxUserProfilePhotoResponse
+	110, // 246: madtom.v1.NoxChatControlService.ListTips:output_type -> madtom.v1.NoxTipListResponse
+	113, // 247: madtom.v1.NoxChatControlService.SearchTips:output_type -> madtom.v1.NoxTipSearchResponse
+	116, // 248: madtom.v1.NoxChatControlService.AddTips:output_type -> madtom.v1.NoxAddTipsResponse
+	119, // 249: madtom.v1.NoxChatControlService.UpdateTip:output_type -> madtom.v1.NoxTipMutationResponse
+	119, // 250: madtom.v1.NoxChatControlService.DeleteTips:output_type -> madtom.v1.NoxTipMutationResponse
+	121, // 251: madtom.v1.NoxChatControlService.TestTips:output_type -> madtom.v1.NoxTestTipsResponse
+	135, // 252: madtom.v1.NoxChatControlService.ListSandboxVms:output_type -> madtom.v1.NoxSandboxListVmsResponse
+	137, // 253: madtom.v1.NoxChatControlService.SandboxVmAction:output_type -> madtom.v1.NoxSandboxVmActionResponse
+	139, // 254: madtom.v1.NoxChatControlService.ListSandboxFiles:output_type -> madtom.v1.NoxSandboxListFilesResponse
+	141, // 255: madtom.v1.NoxChatControlService.ReadSandboxText:output_type -> madtom.v1.NoxSandboxReadTextResponse
+	143, // 256: madtom.v1.NoxChatControlService.PreviewSandboxFile:output_type -> madtom.v1.NoxSandboxPreviewFileResponse
+	145, // 257: madtom.v1.NoxChatControlService.ListSandboxBackups:output_type -> madtom.v1.NoxSandboxListBackupsResponse
+	147, // 258: madtom.v1.NoxChatControlService.RestoreSandboxBackup:output_type -> madtom.v1.NoxSandboxRestoreBackupResponse
+	149, // 259: madtom.v1.NoxChatControlService.ListSandboxLibraryRequests:output_type -> madtom.v1.NoxSandboxListLibraryRequestsResponse
+	151, // 260: madtom.v1.NoxChatControlService.DecideSandboxLibrary:output_type -> madtom.v1.NoxSandboxDecideLibraryResponse
+	153, // 261: madtom.v1.NoxChatControlService.GetSandboxImageStatus:output_type -> madtom.v1.NoxSandboxImageStatusResponse
+	155, // 262: madtom.v1.NoxChatControlService.RebuildSandboxImage:output_type -> madtom.v1.NoxSandboxRebuildImageResponse
+	157, // 263: madtom.v1.NoxChatControlService.ListSandboxRuns:output_type -> madtom.v1.NoxSandboxListRunsResponse
+	160, // 264: madtom.v1.NoxChatControlService.GetAutomationStatus:output_type -> madtom.v1.NoxAutomationStatusResponse
+	163, // 265: madtom.v1.NoxChatControlService.ListPreprocessors:output_type -> madtom.v1.NoxListPreprocessorsResponse
+	165, // 266: madtom.v1.NoxChatControlService.GetPreprocessor:output_type -> madtom.v1.NoxGetPreprocessorResponse
+	167, // 267: madtom.v1.NoxChatControlService.PreprocessorAction:output_type -> madtom.v1.NoxAutomationActionResponse
+	170, // 268: madtom.v1.NoxChatControlService.ListPreprocessorLogs:output_type -> madtom.v1.NoxListPreprocessorLogsResponse
+	173, // 269: madtom.v1.NoxChatControlService.ListCrons:output_type -> madtom.v1.NoxListCronsResponse
+	167, // 270: madtom.v1.NoxChatControlService.CronAction:output_type -> madtom.v1.NoxAutomationActionResponse
+	179, // 271: madtom.v1.NoxChatControlService.ListUserQuotas:output_type -> madtom.v1.NoxListUserQuotasResponse
+	182, // 272: madtom.v1.NoxChatControlService.GetUserQuota:output_type -> madtom.v1.NoxGetUserQuotaResponse
+	184, // 273: madtom.v1.NoxChatControlService.SetUserQuota:output_type -> madtom.v1.NoxSetUserQuotaResponse
+	187, // 274: madtom.v1.NoxChatControlService.ListQuotaSubjects:output_type -> madtom.v1.NoxQuotaSubjectsResponse
+	190, // 275: madtom.v1.NoxChatControlService.GetQuotaLimits:output_type -> madtom.v1.NoxQuotaLimitsResponse
+	192, // 276: madtom.v1.NoxChatControlService.SetQuotaLimit:output_type -> madtom.v1.NoxSetQuotaLimitResponse
+	201, // 277: madtom.v1.NoxChatControlService.GetAgySessions:output_type -> madtom.v1.NoxAgySessionsResponse
+	205, // 278: madtom.v1.NoxChatControlService.ListBans:output_type -> madtom.v1.NoxBanListResponse
+	207, // 279: madtom.v1.NoxChatControlService.BanAction:output_type -> madtom.v1.NoxBanActionResponse
+	209, // 280: madtom.v1.NoxChatControlService.NoxLabCall:output_type -> madtom.v1.NoxLabCallResponse
+	213, // 281: madtom.v1.NoxChatControlService.ListDevNotes:output_type -> madtom.v1.NoxListDevNotesResponse
+	215, // 282: madtom.v1.NoxChatControlService.DevNoteAction:output_type -> madtom.v1.NoxDevNoteActionResponse
+	223, // 283: madtom.v1.NoxChatControlService.ListModerationChats:output_type -> madtom.v1.NoxListModerationChatsResponse
+	225, // 284: madtom.v1.NoxChatControlService.GetModerationChat:output_type -> madtom.v1.NoxGetModerationChatResponse
+	227, // 285: madtom.v1.NoxChatControlService.ListModerationLog:output_type -> madtom.v1.NoxListModerationLogResponse
+	229, // 286: madtom.v1.NoxChatControlService.ModerationAdminAction:output_type -> madtom.v1.NoxModerationAdminActionResponse
+	235, // 287: madtom.v1.NoxChatControlService.ListChannels:output_type -> madtom.v1.NoxListChannelsResponse
+	237, // 288: madtom.v1.NoxChatControlService.GetChannel:output_type -> madtom.v1.NoxGetChannelResponse
+	239, // 289: madtom.v1.NoxChatControlService.ListChannelLog:output_type -> madtom.v1.NoxListChannelLogResponse
+	241, // 290: madtom.v1.NoxChatControlService.ChannelAdminAction:output_type -> madtom.v1.NoxChannelAdminActionResponse
+	247, // 291: madtom.v1.NoxChatControlService.GetChannelSpace:output_type -> madtom.v1.NoxGetChannelSpaceResponse
+	202, // [202:292] is the sub-list for method output_type
+	112, // [112:202] is the sub-list for method input_type
+	112, // [112:112] is the sub-list for extension type_name
+	112, // [112:112] is the sub-list for extension extendee
+	0,   // [0:112] is the sub-list for field type_name
 }
 
 func init() { file_madtom_v1_noxchat_proto_init() }
@@ -22239,7 +22525,7 @@ func file_madtom_v1_noxchat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_madtom_v1_noxchat_proto_rawDesc), len(file_madtom_v1_noxchat_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   253,
+			NumMessages:   255,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

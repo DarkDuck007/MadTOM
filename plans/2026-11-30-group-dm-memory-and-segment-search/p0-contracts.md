@@ -76,7 +76,7 @@ and `meta_json`.
 class SegmentParams:
     window_base_messages=15; window_max_messages=40; max_chars=1600; gap_minutes=30; max_age_hours=6.0
     settle_seconds=300; placeholder_final_after_s=1800; keep_threshold=0.45; bot_keep_threshold=0.6
-    sparse_fact_min=0.6; min_kept=3; min_info_mass=2.5; min_distinct_tokens=25; overlap=2
+    sparse_fact_min=0.6; min_kept=3; min_info_mass=2.5; min_distinct_tokens=25; overlap=2; overlap_top=0
     oversized_chars=1000; chunk_chars=1200; chunk_overlap=150; answer_window_s=120; answer_trunc=80
     bot_trunc=300; reply_prefix_chars=60
 @dataclass
@@ -126,7 +126,7 @@ the owned lines ≥ `min_distinct_tokens`; at least one owned row from a human.
 
 **Overlap:** a new window starts with the last `overlap` owned rows of the previous `normal`/`sparse` segment as
 `context` members (they count for rendering and the char cap, not for the gate), unless a gap or archive boundary
-separates them.
+separates them. With `overlap_top=k` (rev 3, user's variant EU), the next window also gets the `k` highest-scored other kept rows of the closed segment as context, in chronological order.
 
 **Oversized rows:** become their own segments, one per chunk of ≤ `chunk_chars` on sentence or newline boundaries
 with `chunk_overlap`, each `kind="oversized"`, `close_reason="gate"`, the row as the only owned member.

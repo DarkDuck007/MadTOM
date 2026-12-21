@@ -102,4 +102,78 @@ public class AgySessionsTabTests
         Assert.Equal("Token ceiling", AgySessionsTabViewModel.FormatReason("growth"));
         Assert.Equal("weird", AgySessionsTabViewModel.FormatReason("weird"));
     }
+
+    private static NoxAgySessionsResponse WindowSample() => new()
+    {
+        HistoryMode = "api_window",
+        Settings = new NoxAgySessionSettings { WorkingDialogueTurns = 40, HistoryChunkSize = 16, HistoryMaxTokens = 24000 },
+        Windows =
+        {
+            new NoxApiWindow
+            {
+                ChatId = -1003206381698, ChatTitle = "Group A", HeadMsgId = 88120, Messages = 47, HistoryTokens = 3150,
+                ChunkDrops = 3, BudgetDrops = 0, Resets = 1, EditsShown = 2, CacheHit = 0.814,
+                LastPromptTokens = 14210, LastCachedTokens = 12900, IdleSeconds = 42, Calls = 12,
+            },
+            new NoxApiWindow { ChatId = 77, Messages = 3 },
+        },
+        WindowCounters = new NoxApiWindowCounters { Resets = 4, ChunkDrops = 7, BudgetDrops = 0, EditsShown = 3 },
+    };
+
+    [Fact]
+    public async Task ApplyResponse_in_window_mode_fills_window_rows_and_summaries()
+    {
+        await using var manager = new NoxNodeManager();
+        using var vm = new AgySessionsTabViewModel(manager);
+        vm.ApplyResponse(WindowSample(), DateTimeOffset.FromUnixTimeSeconds(1_764_092_000));
+
+        Assert.True(vm.IsWindowMode);
+        Assert.False(vm.IsSessionMode);
+        Assert.True(vm.ShowWindowsTable);
+        Assert.False(vm.ShowSessionsTable);
+        Assert.Equal("Stateless: an append-only history window, full dynamic context last.", vm.ModeDescription);
+        Assert.Equal("4 resets · 7 chunk drops · 0 budget drops · 3 edits shown", vm.WindowSummary);
+        Assert.Equal("Window 40–55 msgs · drops 16 at once · history ≤ 24k", vm.SettingsSummary);
+        Assert.StartsWith("Loaded 2 active windows (api_window)", vm.StatusText);
+
+        Assert.Equal(2, vm.Windows.Count);
+        var w = vm.Windows[0];
+        Assert.Equal("Group A", w.ChatTitle);
+        Assert.Equal(88120, w.HeadMsgId);
+        Assert.Equal(47, w.Messages);
+        Assert.Equal("3.2k", w.HistoryText);
+        Assert.Equal("14.2k (12.9k cached)", w.PromptText);
+        Assert.Equal("81%", w.CacheHitText);
+        Assert.Equal("3 chunk · 0 budget · 1 resets", w.DropsText);
+        Assert.Equal(12, w.Calls);
+        Assert.Equal(2, w.EditsShown);
+        Assert.Equal("77", vm.Windows[1].ChatTitle);
+    }
+
+    [Theory]
+    [InlineData("agy", true, "The agy bridge keeps each chat's session; turns send context diffs.")]
+    [InlineData("api_session", true, "NoxChat keeps each chat's transcript and resends it; turns append context diffs.")]
+    public async Task Session_modes_keep_the_session_table(string mode, bool sessionMode, string description)
+    {
+        await using var manager = new NoxNodeManager();
+        using var vm = new AgySessionsTabViewModel(manager);
+        var resp = Sample();
+        resp.HistoryMode = mode;
+        vm.ApplyResponse(resp, DateTimeOffset.FromUnixTimeSeconds(1_764_092_000));
+        Assert.Equal(sessionMode, vm.IsSessionMode);
+        Assert.False(vm.IsWindowMode);
+        Assert.True(vm.ShowSessionsTable);
+        Assert.False(vm.ShowWindowsTable);
+        Assert.Equal(description, vm.ModeDescription);
+        Assert.Contains("idle 900 s", vm.SettingsSummary);
+        Assert.Equal("0 resets · 0 chunk drops · 0 budget drops · 0 edits shown", vm.WindowSummary);
+    }
+
+    [Fact]
+    public void Window_settings_summary_handles_missing_settings()
+    {
+        Assert.Equal("No settings reported", AgySessionsTabViewModel.BuildWindowSettingsSummary(null));
+        Assert.Equal("Window 20–20 msgs · drops 1 at once · history ≤ 0",
+            AgySessionsTabViewModel.BuildWindowSettingsSummary(new NoxAgySessionSettings { WorkingDialogueTurns = 20 }));
+    }
 }

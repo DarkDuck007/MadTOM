@@ -1,6 +1,7 @@
 # Group → DM memory + information score + segment search: one combined rollout
 
-Date: 2026-11-30. Status: **proposal** (nothing below is implemented yet).
+Date: 2026-11-30, **rev 3 2026-12-03** (eGPU live; features added since rev 2 folded in, see §1b).
+Status: **in progress**: P0 eval running, P1 deployed and soaking. Progress in [progress.md](progress.md).
 
 Combines and replaces the two proposals as the plan of record:
 
@@ -28,6 +29,23 @@ disagree, this plan wins.
 | F8 | Guest sessions use **negative synthetic chat ids** with `chat_type` `guest_group`/`guest_private` ([guest.py](../../NoxChat/src/telegram/guest.py)). | Candidate queries must filter on `chat_type IN ('group','supergroup')`. A negative id alone doesn't identify a group. |
 | F9 | Stateful sessions already diff recalled memories (`seen_memory_hashes`) and have `reset_chat(reason)` ([session_tracker.py:156](../../NoxChat/src/persona/session_tracker.py#L156)). | The G2DM context-diff design fits as written. A revoked group uses `reset_chat(reason="shared_group_revoked")`. |
 | F10 | New features since the plans: file bundles, sandbox VMs, chat PDFs, deep sleep, bans, `ignore_user`, native tool calls. | New invariant **I9** (no cross-chat artifact access) and new edge cases (§5). |
+
+## 1b. What changed since rev 2 (verified on tp1 and in the code, 2026-12-03)
+
+| # | Finding | Effect on the plan |
+|---|---|---|
+| F11 | **Traffic up again:** 288,646 messages, **17.2k/day** (7-day average; F4 had 13k). **SEG's C.5 budget (< 10 CPU-min/day) is dropped** (user, 2026-12-03): it was far too tight. tp1 has 12 threads at a load of ~1.7, and jina-v3 is already loaded for memory RAG, so the steady state (~13 CPU-min/day at 1×) is ~0.1% of the idle CPU. | The steady state **stays on tp1** and runs whenever the CPU isn't busy with voice notes, memory embedding or RAG search (`EmbedGate` + pauses, SEG B.7). That gives it hours a day. The budget becomes "no effect on interactive work" plus a backlog-lag limit (P4 exit). `bench_tp1` still reports CPU-min/day at 1× (17k) and 2× (34k) for information. |
+| F12 | **eGPU live:** RTX 2070 Super 8 GB on the workstation (driver 620, CUDA 13.5). | Embedding is minutes, not ~10 h on tp2. Gate E runs no longer wait for the final scorer: embed E1–E7 now with the provisional scorer; after the audit only changed passages are embedded (the cache is keyed by text hash). E1 (per-message) runs on the whole snapshot. The P4 backfill runs on the GPU. The parity check (≥ 0.999 vs CPU) still applies to CUDA vectors. |
+| F13 | GPU training is available, and the hashed LR is stuck at AUC 0.870 (target 0.90; labeller ceiling ≈ 0.92). | **Info score v2 (fine-tuned multilingual MiniLM) is trained now, in parallel**, on the same labels and splits; Gate S picks the better model. MiniLM costs ms per message on tp1's CPU, so v2 can't run inline: it scores in the `InfoSweeper` (batched, in a thread) and new rows stay NULL for seconds (I11 already covers NULL). Gate S latency becomes per path (§4 P0 exit). |
+| F14 | **Channels** (chat_type `channel`, 2 on tp1), discussion-group copies of channel posts (sender 777000 / `is_automatic_forward`), and **channel spaces** (a manager's DM works in the channel's sandbox/studios, `transfer_files`). The registry already knows a `channel` chat kind. | Channels are **not a G2DM source** (the manager already has channel spaces; subscribers can't be checked cheaply). Discussion groups are supergroups and stay eligible; the post copies in them are rendered as `[channel post] …` and form their own segment. I9 is unchanged for G2DM paths: channel spaces are a separate, manager-gated feature and G2DM tools never resolve a handle through them. |
+| F15 | **Guest-session merge** (`guest_merge.py`): when Nox joins a group it tried in guest mode, the guest rows move into the real group **keeping their original ids**, and memories plus `source_chat_id` are re-parented. | F8 still holds for unmerged guest chats. After a merge the rows belong to the real group. P2: a merge invalidates the eligibility cache for that group, because U's first-message floor can move earlier. P4: a merge is a bulk `chat_id` change. The reconciler deletes the guest chat's segments and re-segments the real chat's affected id range, and `segment_cursor` must not assume ids only grow within a chat. |
+| F16 | **Group moderation** (warn/delete/mute/pin, `mod_actions`, `chat_bot_rights`) and the **forgiveness ladder** (`forgive` lifts a ban). `chat_bot_rights` is written by the same `my_chat_member` handler as `chats.bot_status`. | Messages deleted by moderation are handled like Nox-deleted ones: `validate_rows` drops them and the segment is re-gated. Nox's moderation notices are bot rows (low score, not in filler-free recap). The ban check in eligibility is **live, not cached**, so `forgive` takes effect at once. Nox is admin in only 4 groups, so precise floors come mostly from service messages; Studio shows how many floors are precise and how many are first-message. |
+| F17 | **DM start gate:** `dm_started_users` (227 started, 1 blocked) is the authoritative "U has a DM with Nox". | The P2 resolver only runs for `status='started'`. `blocked` means no hint or recall (nothing can be delivered). |
+| F18 | **Reactions** are stored (`message_reactions`, 3,824 rows). | They arrive after scoring, so they are **not a live feature** (a score must not change later on its own). They are used as an eval sanity check (keep rate among reacted human messages ≥ 0.95) and as data for the reaction-picker model. |
+| F19 | Moderation `review` (a batch classifier) is built but disabled "until a cheap model exists". | Added to the small-models track (§4.0b). |
+| F20 | **Prompts were trimmed** (persona −40%, guides −45%). | The `[SHARED GROUPS]` hint is ≤ 1 short line per group, the `shared_groups` guide is ≤ 6 lines, and deferred-tool briefs are one line each. |
+| F21 | P1 on tp1: 69 user join/leave events since 2026-11-30 (31 joins, 38 leaves; 43 from service messages, 26 from `chat_member`); 141 memories carry provenance; `bot_status` is 63 member, 4 left/kicked, 28 NULL (lazy check). | P1's exit "a real join/leave captured" is met. The soak ends after 5–7 days (2026-12-05…07). |
+| F22 | The scratchpad eval venv was lost (`/tmp` is tmpfs). | Durable eval venv at `~/venvs/nox-eval` (onnxruntime-gpu). Model caches stay in `~/.cache`. |
 
 ---
 
@@ -114,9 +132,9 @@ when their gate passes.
 
 | Machine | Role | Budget |
 |---|---|---|
-| **Workstation** (this dev box, Core Ultra 7 258V; eGPU dock with **RTX 2070 Super 8 GB** arriving this week) | Eval coordinator; embedding worker; **all training** (scorer, later small models) | Whole CPU and GPU |
-| **tp2** | Embedding worker (eval variants and the P4 backfill) | Whole CPU (SlideForge runs there: the worker runs at `nice 10` so its bot stays responsive) |
-| **tp1** | Production. Embedding worker only for the P4 steady state and for small top-ups | `nice 19`, 2 threads, pauses while jobs run (SEG B.7) |
+| **Workstation** (this dev box, Core Ultra 7 258V; eGPU **RTX 2070 Super 8 GB, live since 2026-12-03**) | Eval coordinator; **main embedding worker (CUDA)** for eval and the P4 backfill; **all training** (scorer v1/v2, later small models) | Whole CPU and GPU. Not always on, so never on the production path |
+| **tp2** | Embedding worker: eval overflow and P4 backfill overflow | Whole CPU (SlideForge runs there: the worker runs at `nice 10` so its bot stays responsive) |
+| **tp1** | Production. Imports backfill vectors; embeds the **steady state** in idle time, and the interactive query vectors | `nice 19`, pauses while voice/image/doc jobs, memory embedding or RAG search run (SEG B.7); no CPU-min cap (F11) |
 
 Consequences:
 - **Distributed embedding.** `eval/chat_search/dist_embed.py` splits passages into shards (by text hash, so
@@ -129,8 +147,8 @@ Consequences:
 - **Backfill is off-box (P4).** Production renders segments, exports `(segment_id, text_hash, text)` in
   batches, the workers embed them, and tp1 imports `(segment_id, text_hash, vector)` only if the segment's
   current `text_hash` still matches (otherwise it's re-queued as stale). Nothing heavy runs on tp1, so the
-  01:00–08:00 window and the 60 CPU-min/day backfill cap are dropped. tp1 handles only the steady state
-  (~10 CPU-min/day) and can hand that off too if the gate latency suffers.
+  01:00–08:00 window and the 60 CPU-min/day backfill cap are dropped. The steady state (~860 windows/day at
+  17k msgs/day) is embedded on tp1 in idle time (F11).
 - **Data handling.** Snapshots and passage shards stay on the three machines and are deleted from tp2 after
   each run (`dist_embed.py --cleanup`). Nothing goes to a third party except the labelling calls (SEG A.3).
 
@@ -145,7 +163,8 @@ held-out set before it ships, and starts in shadow (logged, not acted on):
 | **Ambient check gate** | Skips ambient/background-listening LLM checks that historically answered "stay silent" | `turn_log` (ambient vs. replied) + transcripts |
 | **Reaction picker** | Reacts to a message without an LLM call sometimes; widens the reaction set (Nox sticks to a few) | Nox's past reactions + human reactions to the same message |
 | **Nudge classifier** | Detects turns where Nox should use a tool or follow an instruction it tends to ignore, and adds a one-line nudge to that turn | Transcripts where a later correction / retry shows a missed tool call |
-| **Info score v2** | A fine-tuned small transformer (e.g. multilingual MiniLM) if hashed LR misses Gate S | Same labels |
+| **Info score v2** | A fine-tuned small transformer (multilingual MiniLM). **Pulled forward into P0** (F13): trained now in parallel with hashed LR | Same labels |
+| **Moderation review** (F19) | Turns on the disabled `review` preprocessor action: flags messages that break a chat's rules, for Nox or an admin to confirm | `mod_actions`, `abuse_log`, warnings/ignores, plus a labelled sample |
 
 These are written down here so the P0 data (snapshot, labels, cache) is kept in reusable formats. Each one
 gets its own dated plan when it starts.
@@ -163,9 +182,20 @@ SEG Part C and Phase 0a/0b, unchanged except for:
 - **Cross-chat query subset (new).** 40 questions asked "from a DM" (for example, "the game I said I was
   building") whose answer is in one of that user's shared groups. Systems are scored on a `ChatScope.shared`
   corpus. This tests the P5 use case before anything ships.
-- **Cost model at 13k/day.** `bench_tp1.py` reports CPU-min/day at the current rate *and* at 2× (growth). The
-  C.5 budget (< 10 CPU-min/day) must hold at the current rate. At 2× it must stay under 20, or the report
-  recommends MiniLM (E8) or a higher `keep_threshold`.
+- **Cost model at 17k/day** (F11). `bench_tp1.py` reports CPU-min/day and embed ms per segment on tp1 at the
+  current rate *and* at 2× (34k), for information. The C.5 CPU-min budget is dropped. The gate is
+  interactive impact (P4 exit).
+- **GPU order of work (rev 3).** (1) Parity-check CUDA vs CPU and measure passages/s. (2) Embed E1–E7 with
+  the provisional (Claude-trained) scorer. (3) Write the C.3 question set and `run_eval.py` (with the
+  cross-chat subset) and run a **provisional Gate E**. (4) In parallel on the GPU, train info score v2
+  (MiniLM) against the same splits. (5) After the audit: retrain v1 and v2, pick a model by Gate S, re-simulate,
+  embed only the changed passages, and run the final Gate E. The Sonnet judge runs only for the final Gate E
+  (quota estimate + user OK first). Provisional runs use exact-match/recall metrics, which need no judge.
+- **Snapshot stays frozen** (2026-11-30) for P0, so labels, splits and cached vectors stay valid. Channels and
+  guest merges are too recent to matter for the gates. They are covered by P4/P5 tests, not the eval.
+- **Reaction sanity check** (F18): among human messages that got reactions, the chosen scorer's keep rate
+  must be ≥ 0.95. The snapshot predates most reactions, so the check scores messages reacted to since then,
+  read from tp1 (ids and text only, stays on the workstation like the snapshot).
 - **Pure modules are the contract.** I write `tests/test_info_scorer.py` and `tests/test_segments.py` first.
   codex implements `info_score.py`/`segments.py` against them. agy writes the mechanical eval scripts. I write
   the metrics, question rules and ship-criteria check myself.
@@ -182,8 +212,11 @@ SEG Part C and Phase 0a/0b, unchanged except for:
   JSON that the coordinator pushes to tp1 (`data/eval_status.json`). It never contains message text.
 
 **Exit (two gates, used later):**
-- **Gate S (scorer):** SEG A.3 acceptance met (AUC ≥ 0.90, label-3 recall ≥ 0.97 at the gate threshold, slice
-  gaps ≤ 0.05, p99 < 0.3 ms on tp1). Unblocks P3's info-score part.
+- **Gate S (scorer):** SEG A.3 acceptance met (AUC ≥ 0.90, label-3 recall ≥ 0.97 at the gate threshold,
+  label-0 rejection ≥ 0.80, slice gaps ≤ 0.05) on the audit-corrected labels. The latency rule is
+  *proposed, needs your OK* (open question 7): scoring always runs off the event loop (in the `InfoSweeper`
+  thread), so the per-message rule (SEG: p99 < 0.3 ms inline) is replaced by **sweeper lag p95 < 30 s at 2×
+  traffic on tp1, in idle CPU**. Unblocks P3's info-score part.
 - **Gate E (embedding):** SEG C.5 ship criteria met, plus cross-chat subset recall@5 ≥ lexical + 15 pts.
   Unblocks P4. If Gate E fails, P4–P5 become "filtered windows without semantic serve", or are dropped. P1–P3 do
   not depend on it.
@@ -231,7 +264,9 @@ membership handlers (join, leave, kick, rejoin, migration) on a fake bot; `bot_s
 G2DM phase 1: what the DM can *ask for*, with nothing injected except a one-line hint.
 
 1. `shared_groups.py` resolver (G2DM §4), using P1's `bot_status`, `chat_user_membership` and `dm_share`.
-   Floors: join event if one exists, else U's first message (F3). Grace defaults to 0.
+   Floors: join event if one exists, else U's first message (F3). Grace defaults to 0. Runs only for users
+   with `dm_started_users.status='started'` (F17). Sources are `group`/`supergroup` only, never `channel` (F14).
+   The ban check is live (F16). A guest merge into a group invalidates that group's cache entries (F15).
 2. `[SHARED GROUPS]` hint: context diff in agy mode, a dynamic block in openai mode (G2DM §6). Revoking a group
    calls `reset_chat(reason="shared_group_revoked")`.
 3. Tools `group_recap` and `search_shared_groups` (lexical, `mode` without `semantic`), `chat_types={"private"}`,
@@ -240,7 +275,7 @@ G2DM phase 1: what the DM can *ask for*, with nothing injected except a one-line
 4. Dispatcher: `<reply to>` targets that don't exist in the current chat are rejected (I6), for every chat, not
    only DMs.
 5. Commands `/dmshare on|off` (group creator/admins) and `/groupmemory on|off` (DM). `/memories` is unchanged.
-6. Guide topic `shared_groups` in `personas/_guides.yaml`.
+6. Guide topic `shared_groups` in `personas/_guides.yaml`, in the trimmed style (≤ 6 lines; F20).
 
 **Studio:** a "Shared groups" panel: per pilot user, the eligible groups with floor, window and last active;
 cache hits and misses; `getChatMember` latency and failures; tool calls, refusals and returned chars.
@@ -256,8 +291,10 @@ member", "Nox not in it" and "unknown" cases (checked in the transcripts); the h
 Two independent switches deployed together (both change "what the model sees", and both are cheap to undo):
 
 **3a. Info score in production** (SEG Phase 1, needs Gate S).
-- Columns `info_score`, `info_flags`, `info_version`; one `_apply_info()` on every write path (SEG A.5);
-  `InfoSweeper` backfill (232k rows, about 25 s at 0.1 ms, in batches of 500 in a thread).
+- Columns `info_score`, `info_flags`, `info_version`. With v1 inline: one `_apply_info()` on every write path
+  (SEG A.5). With v2: write paths only set `info_score = NULL` on insert/edit, and the `InfoSweeper` scores
+  new rows continuously (F13). Backfill of ~290k rows: about 30 s for v1; for v2 it is scored on the
+  workstation GPU and imported by `(id, text_hash)`, the same way as vectors.
 - Search: info score as the last tiebreak, the RRF-tail prior, filler-free filter-only results, smarter context
   neighbours, `include_filler` (SEG A.6), and index `(chat_id, is_archived, info_score)`.
 - **Applied to G2DM:** `group_recap` returns the last N substantive messages by default and back-fills from
@@ -287,11 +324,13 @@ SEG Phase 2 (needs Gate E), with the scope requirements from G2DM built in from 
 
 1. Tables `msg_segments`, `msg_segment_members`, `segment_cursor` (SEG B.4). The Qdrant payload carries
    `chat_id, segment_id, start_ts, end_ts, first_row_id, last_row_id, sender_ids, is_archived, info_mass`.
-2. `EmbedGate` wraps every existing embed call site (about 20 call sites). This lands **first, alone, for 2 days**,
+2. `EmbedGate` wraps every existing embed call site (about 20 call sites; recount them, since channels,
+   moderation and dev notes landed after rev 2). This lands **first, alone, for 2 days**,
    because it touches every interactive recall. Then the embedder: `SegmentEmbedder` (scheduler, write
    protocol, reconciler), stale/delete/archive invalidation (SEG B.5–B.6).
-3. **Backfill off-box (§4.0):** tp1 renders and exports segment text in batches; the workstation (GPU when
-   present) and tp2 embed; tp1 imports vectors whose `text_hash` still matches. Order: newest first, chats
+3. **Backfill off-box (§4.0):** tp1 renders and exports segment text in batches; the workstation GPU (tp2 as
+   overflow) embeds; tp1 imports vectors whose `text_hash` still matches. The steady state is embedded on tp1
+   in idle time (F11). Order: newest first, chats
    searched recently, then chats that are eligible shared groups for any pilot user, then the rest. No night
    window and no daily CPU cap on tp1 (it only imports). `backfill_max_age_days` (default 0 = all history) is
    still available.
@@ -301,9 +340,10 @@ SEG Phase 2 (needs Gate E), with the scope requirements from G2DM built in from 
 **Studio:** segments by state per chat, queue lag, backfill coverage %, embed ms/segment, `EmbedGate` waits
 (p50/p95), pause reasons (audio/image/doc jobs, load), reconciler drift counts.
 **Tests:** SEG C.7 `test_segment_embedder.py` in full; gate fairness (I12); "background pauses during
-STT/image/doc jobs".
+STT/image/doc jobs"; a guest merge re-segments the real group's affected id range and deletes the guest
+chat's segments (F15); messages deleted by moderation re-gate their segment (F16).
 **Exit:** SEG Phase 2 exit (interactive `embed_query` p95 added latency < 300 ms; gate outcome distribution
-within ±5 pts of the simulation; no reconciler drift) **and** measured steady-state CPU ≤ 10 min/day. If the
+within ±5 pts of the simulation; no reconciler drift) **and** backlog lag p95 < 1 h with no reply-latency change (no CPU-min cap, F11). If the
 gate exceeds 300 ms, switch to the separate nice-19 worker process (SEG B.7) before P5.
 
 ### P5: Serve semantic search (own chat + shared groups) · soak 7–10 days
@@ -352,6 +392,13 @@ validation 100%; history-tool p95 latency < 1.5 s.
 | `ignore_user` on U in a group | No effect on G2DM. Ignoring controls replies, not what U can read. Documented. |
 | Deep sleep / bot-traffic gate in a group | No effect: G2DM reads the ledger and never posts to the group. |
 | Guest mode in a group (`guest_group` id) | Never a source (F8), and the real group's row isn't touched by guest turns. |
+| Guest session merged into the real group (F15) | The merged rows count as the group's own (they were posted there). Eligibility cache entries for the group are dropped. P4 re-segments the affected id range. |
+| Channel (F14) | Never a G2DM source; no hint or tools for it. Its own `search_chat_history` (when Nox chats in it) works as for groups. |
+| Channel post copy in a discussion group | A normal group row (sender 777000). Rendered `[channel post] …`; forms its own segment; scored like any message (long posts score high). |
+| Channel space handles in a manager's DM | Outside G2DM. A G2DM tool never returns or accepts a space/bundle handle (I9 unchanged). |
+| Message deleted by group moderation (F16) | Same as a Nox delete: `validate_rows` drops it and its segment is re-gated. `mod_actions` keeps the audit trail; G2DM never reads it. |
+| `forgive` lifts a ban (F16) | The ban check is live, so the hint, tools and recall return on U's next DM turn. |
+| U blocked Nox (`dm_started_users.status='blocked'`, F17) | Not resolved; no hint, tools or recall. |
 | Cron job in U's DM uses the tools | Allowed. Eligibility is re-checked at run time; the floor is the same. |
 | File bundle / PDF / sandbox file in a group | Described in recap/search text; handles are never usable from the DM (I9). |
 | Studio direct chat (chat 0) | No sources, tools or hint (I8). |
@@ -373,6 +420,7 @@ validation 100%; history-tool p95 latency < 1.5 s.
 | `chat_search.semantic.enabled` / `.serve` | P4 / P5 | no embedding / lexical only |
 | `chat_search.semantic.backfill_max_age_days` (new) | P4 | — |
 | `chat_search.semantic.shadow_sample_rate` (new, 0.1) | P4 | — |
+| `chat_search.info_score.mode` (rev 3: `inline` \| `sweeper`) | P3 | — (set by which model passed Gate S) |
 
 Every limit (counts, chars, timeouts, caches, CPU budgets) is a config key with a default (config-limits rule).
 `cross_chat_memory: true` still disables `group_to_dm`, with a startup warning (G2DM §3).
@@ -383,13 +431,14 @@ Every limit (counts, chars, timeouts, caches, CPU budgets) is a config key with 
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | CPU budget: 13k msgs/day puts tp1's steady-state embedding at the 10 CPU-min/day limit, and growth continues. | P0 measures at 1× and 2×; steady state can also be offloaded to the workstation/tp2 workers (§4.0); MiniLM (E8) or a higher `keep_threshold` as fallbacks. |
+| R1 | Background embedding competes with interactive work on tp1. | Idle-time only: `EmbedGate`, pauses during voice/image/doc jobs and RAG, nice 19. P4 exit checks reply latency and `EmbedGate` waits. If the backlog lag grows, the export/import path (§4.0) offloads to the workstation or tp2. |
 | R2 | Floors are coarse for existing members (first message, not join). | Fail-safe direction (less history); exact for joins after P1. Optional grace exists but defaults to 0. |
 | R3 | `EmbedGate` adds latency to every recall. | Lands alone in P4 for 2 days, with a p95 metric and an immediate config bypass. |
 | R4 | The LLM over-uses the pull tools ("check groups" on every DM turn). | Deferred tools; a guide rule "only when the user refers to something not in this DM"; telemetry calls/turn; per-turn call cap in config. |
 | R5 | Prompt injection from group text in DMs. | Quoted and labelled (I6); nothing injected without a tool call except memory facts, which already pass extraction. |
 | R6 | Labelling and eval take a long time (intended: no deadline). | P1–P2 don't depend on P0; only P3a and P4 wait. |
 | R7 | eGPU (Thunderbolt) driver or CUDA trouble on the workstation. | Everything runs on CPU too; the GPU only speeds things up. Vector parity check (§4.0) before GPU vectors are used. |
+| R8 | v2 scores arrive seconds late (sweeper), so a search right after a message sees it unscored. | I11: NULL is never a number, so unscored rows are kept, never dropped. |
 
 ---
 
@@ -414,3 +463,7 @@ Every limit (counts, chars, timeouts, caches, CPU budgets) is a config key with 
 5. **`/semanticindex off` command for group admins** (SEG open Q4): *Default: add it in P5 next to `/dmshare`,
    with the same permission rule.*
 6. **Filler collapsing in prompt history** (SEG F1): *Default: deferred to P6 as an A/B on one chat.*
+7. **Gate S latency rule** (rev 3, §P0 exit): replace "p99 < 0.3 ms inline" with "scored off the event loop,
+   sweeper lag p95 < 30 s at 2×". *Default: adopt it.*
+8. ~~Where new Studio panels go~~: decided (2026-12-03). NoxStudio is a separate desktop app for Nox, unrelated
+   to MADTOM. All panels in this plan go to MADTOM's NoxAI plugin, next to Search Lab.

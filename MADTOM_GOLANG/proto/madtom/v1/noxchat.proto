@@ -1840,6 +1840,8 @@ message NoxAgySessionSettings {
   int64 max_session_turns = 5;            // 0 = off
   int64 max_context_tokens = 6;
   int64 working_dialogue_turns = 7;
+  int64 history_chunk_size = 8;           // api_window: the oldest this many messages drop at once
+  int64 history_max_tokens = 9;           // api_window: history token cap (whole chunks drop past it)
 }
 
 message NoxAgyRebuildCounts {
@@ -1880,15 +1882,44 @@ message NoxAgySession {
   string next_turn_rebuilds = 15;   // non-empty: the next turn bootstraps, and why
 }
 
+// One chat's history window in history_mode "api_window" (stateless; append-only history, dynamic context last).
+message NoxApiWindow {
+  int64 chat_id = 1;
+  string chat_title = 2;
+  int64 head_msg_id = 3;            // first message in the window; moves only in whole chunks
+  int64 messages = 4;               // messages in the window after the last call
+  int64 history_tokens = 5;         // estimated tokens of the history block
+  int64 chunk_drops = 6;            // times the head moved by a chunk (window full)
+  int64 budget_drops = 7;           // times whole chunks dropped for history_max_tokens
+  int64 resets = 8;                 // head re-placed (first call, restart, head left the loaded range)
+  int64 edits_shown = 9;            // edited messages shown in the live block (lines stay as first sent)
+  double cache_hit = 10;            // 0..1, EMA over this chat's calls
+  int64 last_prompt_tokens = 11;    // whole prompt of the last call (cached included)
+  int64 last_cached_tokens = 12;
+  int64 idle_seconds = 13;
+  int64 calls = 14;
+}
+
+message NoxApiWindowCounters {
+  int64 resets = 1;
+  int64 chunk_drops = 2;
+  int64 budget_drops = 3;
+  int64 edits_shown = 4;
+}
+
 message NoxAgySessionsResponse {
+  // "agy" (bridge keeps the session), "api_session" (NoxChat keeps an append-only transcript, context diffs),
+  // "api_window" (stateless: full dynamic context after an append-only history window).
   string history_mode = 1;
   int64 since_unix = 2;             // counters below count from this time (NoxChat start)
   NoxAgySessionSettings settings = 3;
   NoxAgyRebuildCounts rebuilds = 4;
   NoxAgyInputTokensByKind input_tokens = 5;
   double warm_cache_hit = 6;
-  repeated NoxAgySession sessions = 7;
+  repeated NoxAgySession sessions = 7;   // agy and api_session
   string error = 8;
+  repeated NoxApiWindow windows = 9;     // api_window
+  NoxApiWindowCounters window_counters = 10;
 }
 
 // ---------------------------------------------------------------- abuse bans

@@ -49,3 +49,35 @@ func TestAgySessionsReplyDecodesFromPythonShape(t *testing.T) {
 		t.Fatalf("session: %+v", s)
 	}
 }
+
+// history_mode "api_window": windows and window counters (SessionDeltaTracker.window_snapshot) decode too.
+func TestAgySessionsReplyDecodesApiWindows(t *testing.T) {
+	var resp madtomv1.NoxAgySessionsResponse
+	decodeInto(t, `{
+		"history_mode": "api_window",
+		"settings": {"working_dialogue_turns": 40, "history_chunk_size": 16, "history_max_tokens": 24000},
+		"sessions": [],
+		"windows": [{"chat_id": -1003206381698, "chat_title": "Group A", "head_msg_id": 88120, "messages": 47,
+			"history_tokens": 3150, "chunk_drops": 3, "budget_drops": 1, "resets": 1, "edits_shown": 2,
+			"cache_hit": 0.81, "last_prompt_tokens": 14210, "last_cached_tokens": 12900, "idle_seconds": 42,
+			"calls": 12}],
+		"window_counters": {"resets": 4, "chunk_drops": 7, "budget_drops": 1, "edits_shown": 3}
+	}`, &resp)
+	if resp.HistoryMode != "api_window" || resp.Settings.HistoryChunkSize != 16 || resp.Settings.HistoryMaxTokens != 24000 {
+		t.Fatalf("top level: %+v", &resp)
+	}
+	if len(resp.Windows) != 1 {
+		t.Fatalf("windows: %d", len(resp.Windows))
+	}
+	w := resp.Windows[0]
+	if w.ChatId != -1003206381698 || w.ChatTitle != "Group A" || w.HeadMsgId != 88120 || w.Messages != 47 ||
+		w.HistoryTokens != 3150 || w.ChunkDrops != 3 || w.BudgetDrops != 1 || w.Resets != 1 || w.EditsShown != 2 ||
+		w.CacheHit != 0.81 || w.LastPromptTokens != 14210 || w.LastCachedTokens != 12900 || w.IdleSeconds != 42 ||
+		w.Calls != 12 {
+		t.Fatalf("window: %+v", w)
+	}
+	c := resp.WindowCounters
+	if c.Resets != 4 || c.ChunkDrops != 7 || c.BudgetDrops != 1 || c.EditsShown != 3 {
+		t.Fatalf("counters: %+v", c)
+	}
+}

@@ -4,3 +4,9 @@
 [submodule "SlideForge"]
 	path = SlideForge
 	url = git@github.com:DarkDuck007/SlideForge.git
+[submodule "NoxStudio"]
+	path = NoxStudio
+	url = git@github.com:DarkDuck007/NoxStudio.git
+[submodule "MozVPN"]
+	path = MozVPN
+	url = git@github.com:DarkDuck007/MozVPN.git

@@ -107,3 +107,6 @@ wg*.conf
 *.tfstate
 *.tfstate.*
 .terraform/
+
+# Local LLM fine-tuning workspace
+/FineTuning/
