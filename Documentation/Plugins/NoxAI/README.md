@@ -80,16 +80,16 @@ Organized into two dedicated sub-tabs:
 - **Annotation & Reaction Curation**: Inspect, pin/unpin favorite reactions, and edit semantic tag annotations.
 
 ### Workspace 5: 🖼 Images (`ChatImagesTabView`)
-Dedicated browser for chat-bound images managed by NoxChat's Image Studio (`services/nox-image-tools/`):
+Dedicated browser for chat-bound pictures and clips:
 - **Storage Header**: Displays total disk usage against the configured limit (`max_total_bytes`), total image count, and per-chat limits.
 - **Per-Chat Image Explorer**: Chat list displaying per-chat image counts, disk size, and date ranges. Filters the gallery by chat or displays global assets across all chats.
-- **Origin Filter**: Toggle between `generated` (AI Image Studio artwork) and `telegram` (user-uploaded chat photos).
+- **Origin Filter**: Toggle between `generated` (made by Nox) and `telegram` (user-uploaded chat photos).
 - **Thumbnail Grid & Lightbox**: 256px lazy-loaded thumbnails displaying handle (`IMG-xxxxxxxx`), dimensions, file size, created date, and description. Clicking any image opens a 1024px preview lightbox with full prompt details.
 - **Dry-Run Sweeps & Pruning**: 1-click deletion of checked images or age-based sweeps (`/sweepimages`). Prompts with a dry-run confirmation modal showing candidate counts and freed MB before pruning. Protects images currently referenced by active jobs.
 
 ### Workspace 6: ⚡ Active Jobs (`ActiveJobsTabView`)
 Monitors in-flight and historical background sub-agent jobs:
-- **Monitored Job Types**: `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `image_studio` (AI image generation & Pillow editing).
+- **Monitored Job Types**: `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `studio` (documents, decks, pictures, clips, audio; shows its executor and folder).
 - **Job Statuses**: Tracks lifecycle states: `queued`, `running`, `completed`, `failed`, `cancelled`, and `interrupted`.
 - **Operator Controls**: View execution duration, error logs, queued vs. active counters, and retry failed jobs.
 

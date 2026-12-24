@@ -51,8 +51,7 @@ public sealed partial class ActiveJobItemModel : ObservableObject
     /// <summary>Friendly label for known job types; unknown types fall back to the raw identifier.</summary>
     public string JobTypeLabel => JobType switch
     {
-        "image_studio" => "🖼 Image Studio",
-        "doc_studio" or "document_studio" => "📄 Document Studio",
+        "studio" => "🎬 Studio",
         "sticker_pack_analysis" => "📦 Sticker pack analysis",
         "sticker_map" => "🗺 Sticker map",
         "sticker_reduce" => "🧩 Sticker reduce",
@@ -75,7 +74,7 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
 
     [ObservableProperty] private NoxNodeModel? _selectedNode;
     [ObservableProperty] private string _jobsSummary = "0 active jobs";
-    [ObservableProperty] private string _docGenSummary = string.Empty;
+    [ObservableProperty] private string _studioSummary = string.Empty;
     [ObservableProperty] private int _vmJobCount;
     [ObservableProperty] private int _bwrapJobCount;
     [ObservableProperty] private ActiveJobItemModel? _selectedJob;
@@ -99,7 +98,7 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
             Jobs.Clear();
             SelectedJob = null;
             JobsSummary = "0 active jobs";
-            DocGenSummary = string.Empty;
+            StudioSummary = string.Empty;
             VmJobCount = 0;
             BwrapJobCount = 0;
         }
@@ -194,7 +193,7 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
             JobsSummary = resumable > 0
                 ? $"{active} active jobs, {resumable} kept for continue"
                 : $"{active} active jobs";
-            DocGenSummary = FormatDocGenSummary(res.DocGen);
+            StudioSummary = FormatStudioSummary(res.Studio);
             UpdateExecutorCounts();
         }
         catch (Exception ex)
@@ -212,22 +211,22 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
     private static string FormatMb(long bytes) =>
         $"{(bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture)} MB";
 
-    private static string FormatDocGenSummary(NoxDocGenSettings? docGen)
+    private static string FormatStudioSummary(NoxStudioSettings? studio)
     {
-        if (docGen == null) return string.Empty;
-        string summary = $"Doc Studio executor: {docGen.Executor} · copy to /data/documents: {(docGen.CopyToSandbox ? "on" : "off")}";
-        if (docGen.Sandbox != null)
+        if (studio == null) return string.Empty;
+        string summary = $"Studio executor: {studio.Executor} · copy to /data/documents: {(studio.CopyToSandbox ? "on" : "off")}";
+        if (studio.Sandbox != null)
         {
-            var sb = docGen.Sandbox;
+            var sb = studio.Sandbox;
             summary += string.Create(
                 CultureInfo.InvariantCulture,
                 $" · keep {sb.KeepJobs} jobs · sync ≤ {FormatMb(sb.SyncMaxFileBytes)} · lock wait {sb.LockWaitS}s · exec margin {sb.ExecMarginS}s");
         }
-        if (docGen.ResumeTtlSeconds > 0) // older backends don't report continue settings
+        if (studio.ResumeTtlSeconds > 0) // older backends don't report continue settings
         {
             summary += string.Create(
                 CultureInfo.InvariantCulture,
-                $" · inline review sheets {docGen.ReviewInlineSheets} · auto-continue {docGen.AutoContinueAttempts}× · max continues {docGen.MaxContinuesPerJob} · kept {docGen.ResumeTtlSeconds / 3600.0:0.#}h");
+                $" · inline review sheets {studio.ReviewInlineSheets} · auto-continue {studio.AutoContinueAttempts}× · max continues {studio.MaxContinuesPerJob} · kept {studio.ResumeTtlSeconds / 3600.0:0.#}h");
         }
         return summary;
     }

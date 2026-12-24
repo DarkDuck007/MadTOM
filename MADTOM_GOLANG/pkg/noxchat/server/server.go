@@ -1541,7 +1541,7 @@ func (s *Server) InspectVectors(ctx context.Context, req *madtomv1.NoxVectorInsp
 	return encodeZstdEnvelope(s, ctx, &resp)
 }
 
-// Chat Images (Image Studio) — passthroughs to the NoxChat Python RPC handlers.
+// Chat Images — passthroughs to the NoxChat Python RPC handlers.
 func (s *Server) ListChatImages(ctx context.Context, req *madtomv1.NoxListChatImagesRequest) (*madtomv1.NoxListChatImagesResponse, error) {
 	reply, err := s.bridgeClient.CallRpcContext(ctx, "list_chat_images", req, 15*time.Second)
 	if err != nil {

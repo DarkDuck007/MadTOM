@@ -11,11 +11,11 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Spacing="3" VerticalAlignment="Center">
                 <TextBlock Text="{Binding JobsSummary}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="{Binding DocGenSummary}"
+                <TextBlock Text="{Binding StudioSummary}"
                            FontSize="11"
                            Foreground="{DynamicResource TextMutedBrush}"
                            TextWrapping="Wrap"
-                           IsVisible="{Binding DocGenSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                           IsVisible="{Binding StudioSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding RefreshJobsCommand}" Content="🔄 Refresh Jobs" Padding="8,4" VerticalAlignment="Top"/>
         </Grid>

@@ -5419,13 +5419,13 @@ func (x *NoxActiveJobsRequest) GetNodeId() string {
 type NoxJobProgressEvent struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	JobId            string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	JobType          string                 `protobuf:"bytes,2,opt,name=job_type,json=jobType,proto3" json:"job_type,omitempty"` // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "image_studio"
+	JobType          string                 `protobuf:"bytes,2,opt,name=job_type,json=jobType,proto3" json:"job_type,omitempty"` // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "studio"
 	ChatId           int64                  `protobuf:"varint,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	Status           string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`       // "queued", "running", "completed", "failed", "cancelled", "interrupted", "resumable"
 	Progress         float64                `protobuf:"fixed64,5,opt,name=progress,proto3" json:"progress,omitempty"` // 0.0 .. 1.0
 	Details          string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
 	ElapsedMs        int64                  `protobuf:"varint,7,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
-	Executor         string                 `protobuf:"bytes,8,opt,name=executor,proto3" json:"executor,omitempty"` // doc_studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
+	Executor         string                 `protobuf:"bytes,8,opt,name=executor,proto3" json:"executor,omitempty"` // studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
 	Continues        int32                  `protobuf:"varint,9,opt,name=continues,proto3" json:"continues,omitempty"`
 	ResumeExpiresInS int64                  `protobuf:"varint,10,opt,name=resume_expires_in_s,json=resumeExpiresInS,proto3" json:"resume_expires_in_s,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -5532,7 +5532,7 @@ func (x *NoxJobProgressEvent) GetResumeExpiresInS() int64 {
 	return 0
 }
 
-type NoxDocGenSandboxSettings struct {
+type NoxStudioSandboxSettings struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	KeepJobs         int32                  `protobuf:"varint,1,opt,name=keep_jobs,json=keepJobs,proto3" json:"keep_jobs,omitempty"`
 	SyncMaxFileBytes int64                  `protobuf:"varint,2,opt,name=sync_max_file_bytes,json=syncMaxFileBytes,proto3" json:"sync_max_file_bytes,omitempty"`
@@ -5542,20 +5542,20 @@ type NoxDocGenSandboxSettings struct {
 	sizeCache        protoimpl.SizeCache
 }
 
-func (x *NoxDocGenSandboxSettings) Reset() {
-	*x = NoxDocGenSandboxSettings{}
+func (x *NoxStudioSandboxSettings) Reset() {
+	*x = NoxStudioSandboxSettings{}
 	mi := &file_madtom_v1_noxchat_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *NoxDocGenSandboxSettings) String() string {
+func (x *NoxStudioSandboxSettings) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*NoxDocGenSandboxSettings) ProtoMessage() {}
+func (*NoxStudioSandboxSettings) ProtoMessage() {}
 
-func (x *NoxDocGenSandboxSettings) ProtoReflect() protoreflect.Message {
+func (x *NoxStudioSandboxSettings) ProtoReflect() protoreflect.Message {
 	mi := &file_madtom_v1_noxchat_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5567,44 +5567,44 @@ func (x *NoxDocGenSandboxSettings) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NoxDocGenSandboxSettings.ProtoReflect.Descriptor instead.
-func (*NoxDocGenSandboxSettings) Descriptor() ([]byte, []int) {
+// Deprecated: Use NoxStudioSandboxSettings.ProtoReflect.Descriptor instead.
+func (*NoxStudioSandboxSettings) Descriptor() ([]byte, []int) {
 	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{69}
 }
 
-func (x *NoxDocGenSandboxSettings) GetKeepJobs() int32 {
+func (x *NoxStudioSandboxSettings) GetKeepJobs() int32 {
 	if x != nil {
 		return x.KeepJobs
 	}
 	return 0
 }
 
-func (x *NoxDocGenSandboxSettings) GetSyncMaxFileBytes() int64 {
+func (x *NoxStudioSandboxSettings) GetSyncMaxFileBytes() int64 {
 	if x != nil {
 		return x.SyncMaxFileBytes
 	}
 	return 0
 }
 
-func (x *NoxDocGenSandboxSettings) GetExecMarginS() int32 {
+func (x *NoxStudioSandboxSettings) GetExecMarginS() int32 {
 	if x != nil {
 		return x.ExecMarginS
 	}
 	return 0
 }
 
-func (x *NoxDocGenSandboxSettings) GetLockWaitS() int32 {
+func (x *NoxStudioSandboxSettings) GetLockWaitS() int32 {
 	if x != nil {
 		return x.LockWaitS
 	}
 	return 0
 }
 
-type NoxDocGenSettings struct {
+type NoxStudioSettings struct {
 	state                protoimpl.MessageState    `protogen:"open.v1"`
-	Executor             string                    `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"` // configured doc_gen.executor: auto | vm | bwrap
+	Executor             string                    `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"` // configured studio.executor: auto | vm | bwrap
 	CopyToSandbox        bool                      `protobuf:"varint,2,opt,name=copy_to_sandbox,json=copyToSandbox,proto3" json:"copy_to_sandbox,omitempty"`
-	Sandbox              *NoxDocGenSandboxSettings `protobuf:"bytes,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	Sandbox              *NoxStudioSandboxSettings `protobuf:"bytes,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
 	ReviewInlineSheets   int32                     `protobuf:"varint,4,opt,name=review_inline_sheets,json=reviewInlineSheets,proto3" json:"review_inline_sheets,omitempty"`
 	AutoContinueAttempts int32                     `protobuf:"varint,5,opt,name=auto_continue_attempts,json=autoContinueAttempts,proto3" json:"auto_continue_attempts,omitempty"`
 	MaxContinuesPerJob   int32                     `protobuf:"varint,6,opt,name=max_continues_per_job,json=maxContinuesPerJob,proto3" json:"max_continues_per_job,omitempty"`
@@ -5613,20 +5613,20 @@ type NoxDocGenSettings struct {
 	sizeCache            protoimpl.SizeCache
 }
 
-func (x *NoxDocGenSettings) Reset() {
-	*x = NoxDocGenSettings{}
+func (x *NoxStudioSettings) Reset() {
+	*x = NoxStudioSettings{}
 	mi := &file_madtom_v1_noxchat_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *NoxDocGenSettings) String() string {
+func (x *NoxStudioSettings) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*NoxDocGenSettings) ProtoMessage() {}
+func (*NoxStudioSettings) ProtoMessage() {}
 
-func (x *NoxDocGenSettings) ProtoReflect() protoreflect.Message {
+func (x *NoxStudioSettings) ProtoReflect() protoreflect.Message {
 	mi := &file_madtom_v1_noxchat_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5638,54 +5638,54 @@ func (x *NoxDocGenSettings) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NoxDocGenSettings.ProtoReflect.Descriptor instead.
-func (*NoxDocGenSettings) Descriptor() ([]byte, []int) {
+// Deprecated: Use NoxStudioSettings.ProtoReflect.Descriptor instead.
+func (*NoxStudioSettings) Descriptor() ([]byte, []int) {
 	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{70}
 }
 
-func (x *NoxDocGenSettings) GetExecutor() string {
+func (x *NoxStudioSettings) GetExecutor() string {
 	if x != nil {
 		return x.Executor
 	}
 	return ""
 }
 
-func (x *NoxDocGenSettings) GetCopyToSandbox() bool {
+func (x *NoxStudioSettings) GetCopyToSandbox() bool {
 	if x != nil {
 		return x.CopyToSandbox
 	}
 	return false
 }
 
-func (x *NoxDocGenSettings) GetSandbox() *NoxDocGenSandboxSettings {
+func (x *NoxStudioSettings) GetSandbox() *NoxStudioSandboxSettings {
 	if x != nil {
 		return x.Sandbox
 	}
 	return nil
 }
 
-func (x *NoxDocGenSettings) GetReviewInlineSheets() int32 {
+func (x *NoxStudioSettings) GetReviewInlineSheets() int32 {
 	if x != nil {
 		return x.ReviewInlineSheets
 	}
 	return 0
 }
 
-func (x *NoxDocGenSettings) GetAutoContinueAttempts() int32 {
+func (x *NoxStudioSettings) GetAutoContinueAttempts() int32 {
 	if x != nil {
 		return x.AutoContinueAttempts
 	}
 	return 0
 }
 
-func (x *NoxDocGenSettings) GetMaxContinuesPerJob() int32 {
+func (x *NoxStudioSettings) GetMaxContinuesPerJob() int32 {
 	if x != nil {
 		return x.MaxContinuesPerJob
 	}
 	return 0
 }
 
-func (x *NoxDocGenSettings) GetResumeTtlSeconds() int64 {
+func (x *NoxStudioSettings) GetResumeTtlSeconds() int64 {
 	if x != nil {
 		return x.ResumeTtlSeconds
 	}
@@ -5697,7 +5697,7 @@ type NoxActiveJobsResponse struct {
 	ZstdPayload   []byte                 `protobuf:"bytes,100,opt,name=zstd_payload,json=zstdPayload,proto3" json:"zstd_payload,omitempty"`
 	DecodedSize   uint32                 `protobuf:"varint,101,opt,name=decoded_size,json=decodedSize,proto3" json:"decoded_size,omitempty"`
 	ActiveJobs    []*NoxJobProgressEvent `protobuf:"bytes,1,rep,name=active_jobs,json=activeJobs,proto3" json:"active_jobs,omitempty"`
-	DocGen        *NoxDocGenSettings     `protobuf:"bytes,2,opt,name=doc_gen,json=docGen,proto3" json:"doc_gen,omitempty"`
+	Studio        *NoxStudioSettings     `protobuf:"bytes,2,opt,name=studio,proto3" json:"studio,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5753,9 +5753,9 @@ func (x *NoxActiveJobsResponse) GetActiveJobs() []*NoxJobProgressEvent {
 	return nil
 }
 
-func (x *NoxActiveJobsResponse) GetDocGen() *NoxDocGenSettings {
+func (x *NoxActiveJobsResponse) GetStudio() *NoxStudioSettings {
 	if x != nil {
-		return x.DocGen
+		return x.Studio
 	}
 	return nil
 }
@@ -5997,7 +5997,7 @@ func (x *NoxVectorInspectResponse) GetNeighbors() []*NoxVectorPointItem {
 }
 
 // ------------------------------------------------------------------------------
-// Chat Images (Image Studio)
+// Chat Images
 // Field names mirror the NoxChat Python RPC JSON (snake_case) so the probe can
 // unmarshal the bridge payload directly.
 // ------------------------------------------------------------------------------
@@ -14838,8 +14838,8 @@ func (x *NoxQuotaLimitsRequest) GetId() int64 {
 
 type NoxQuotaLimit struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	Key            string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`     // e.g. "image.ai.per_hour" (see plans/2026-12-05-quota-overrides-all)
-	Group          string                 `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"` // display group, e.g. "Image studio"
+	Key            string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`     // e.g. "studio.day" (see plans/2026-12-05-quota-overrides-all)
+	Group          string                 `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"` // display group, e.g. "Studio"
 	Label          string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	Unit           string                 `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`                                       // calls | jobs | minutes | seconds | MB | flag
 	DefaultValue   float64                `protobuf:"fixed64,5,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"` // from config.yaml for this subject; 0 = unlimited (flag: 0/1)
@@ -18133,7 +18133,7 @@ type NoxChannel struct {
 	UpdatedAt      string                 `protobuf:"bytes,17,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	UpdatedBy      string                 `protobuf:"bytes,18,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
 	Sandbox        bool                   `protobuf:"varint,19,opt,name=sandbox,proto3" json:"sandbox,omitempty"` // owner switch: the channel's sandbox VM
-	Studios        bool                   `protobuf:"varint,20,opt,name=studios,proto3" json:"studios,omitempty"` // owner switch: image/document studios
+	Studios        bool                   `protobuf:"varint,20,opt,name=studios,proto3" json:"studios,omitempty"` // owner switch: the Studio
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -20164,25 +20164,25 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\tcontinues\x18\t \x01(\x05R\tcontinues\x12-\n" +
 	"\x13resume_expires_in_s\x18\n" +
 	" \x01(\x03R\x10resumeExpiresInS\"\xaa\x01\n" +
-	"\x18NoxDocGenSandboxSettings\x12\x1b\n" +
+	"\x18NoxStudioSandboxSettings\x12\x1b\n" +
 	"\tkeep_jobs\x18\x01 \x01(\x05R\bkeepJobs\x12-\n" +
 	"\x13sync_max_file_bytes\x18\x02 \x01(\x03R\x10syncMaxFileBytes\x12\"\n" +
 	"\rexec_margin_s\x18\x03 \x01(\x05R\vexecMarginS\x12\x1e\n" +
 	"\vlock_wait_s\x18\x04 \x01(\x05R\tlockWaitS\"\xdf\x02\n" +
-	"\x11NoxDocGenSettings\x12\x1a\n" +
+	"\x11NoxStudioSettings\x12\x1a\n" +
 	"\bexecutor\x18\x01 \x01(\tR\bexecutor\x12&\n" +
 	"\x0fcopy_to_sandbox\x18\x02 \x01(\bR\rcopyToSandbox\x12=\n" +
-	"\asandbox\x18\x03 \x01(\v2#.madtom.v1.NoxDocGenSandboxSettingsR\asandbox\x120\n" +
+	"\asandbox\x18\x03 \x01(\v2#.madtom.v1.NoxStudioSandboxSettingsR\asandbox\x120\n" +
 	"\x14review_inline_sheets\x18\x04 \x01(\x05R\x12reviewInlineSheets\x124\n" +
 	"\x16auto_continue_attempts\x18\x05 \x01(\x05R\x14autoContinueAttempts\x121\n" +
 	"\x15max_continues_per_job\x18\x06 \x01(\x05R\x12maxContinuesPerJob\x12,\n" +
-	"\x12resume_ttl_seconds\x18\a \x01(\x03R\x10resumeTtlSeconds\"\xd5\x01\n" +
+	"\x12resume_ttl_seconds\x18\a \x01(\x03R\x10resumeTtlSeconds\"\xd4\x01\n" +
 	"\x15NoxActiveJobsResponse\x12!\n" +
 	"\fzstd_payload\x18d \x01(\fR\vzstdPayload\x12!\n" +
 	"\fdecoded_size\x18e \x01(\rR\vdecodedSize\x12?\n" +
 	"\vactive_jobs\x18\x01 \x03(\v2\x1e.madtom.v1.NoxJobProgressEventR\n" +
-	"activeJobs\x125\n" +
-	"\adoc_gen\x18\x02 \x01(\v2\x1c.madtom.v1.NoxDocGenSettingsR\x06docGen\"\x9e\x01\n" +
+	"activeJobs\x124\n" +
+	"\x06studio\x18\x02 \x01(\v2\x1c.madtom.v1.NoxStudioSettingsR\x06studio\"\x9e\x01\n" +
 	"\x17NoxVectorInspectRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12'\n" +
 	"\x0fcollection_name\x18\x02 \x01(\tR\x0ecollectionName\x12\x19\n" +
@@ -21718,8 +21718,8 @@ var file_madtom_v1_noxchat_proto_goTypes = []any{
 	(*NoxAnalyzePackResponse)(nil),                // 66: madtom.v1.NoxAnalyzePackResponse
 	(*NoxActiveJobsRequest)(nil),                  // 67: madtom.v1.NoxActiveJobsRequest
 	(*NoxJobProgressEvent)(nil),                   // 68: madtom.v1.NoxJobProgressEvent
-	(*NoxDocGenSandboxSettings)(nil),              // 69: madtom.v1.NoxDocGenSandboxSettings
-	(*NoxDocGenSettings)(nil),                     // 70: madtom.v1.NoxDocGenSettings
+	(*NoxStudioSandboxSettings)(nil),              // 69: madtom.v1.NoxStudioSandboxSettings
+	(*NoxStudioSettings)(nil),                     // 70: madtom.v1.NoxStudioSettings
 	(*NoxActiveJobsResponse)(nil),                 // 71: madtom.v1.NoxActiveJobsResponse
 	(*NoxVectorInspectRequest)(nil),               // 72: madtom.v1.NoxVectorInspectRequest
 	(*NoxVectorPointItem)(nil),                    // 73: madtom.v1.NoxVectorPointItem
@@ -21939,9 +21939,9 @@ var file_madtom_v1_noxchat_proto_depIdxs = []int32{
 	51,  // 26: madtom.v1.NoxHotMemoryResponse.items:type_name -> madtom.v1.NoxHotMemoryItem
 	56,  // 27: madtom.v1.NoxMediaQueryResponse.items:type_name -> madtom.v1.NoxMediaLibraryItem
 	58,  // 28: madtom.v1.NoxMediaQueryResponse.sticker_packs:type_name -> madtom.v1.NoxStickerPackItem
-	69,  // 29: madtom.v1.NoxDocGenSettings.sandbox:type_name -> madtom.v1.NoxDocGenSandboxSettings
+	69,  // 29: madtom.v1.NoxStudioSettings.sandbox:type_name -> madtom.v1.NoxStudioSandboxSettings
 	68,  // 30: madtom.v1.NoxActiveJobsResponse.active_jobs:type_name -> madtom.v1.NoxJobProgressEvent
-	70,  // 31: madtom.v1.NoxActiveJobsResponse.doc_gen:type_name -> madtom.v1.NoxDocGenSettings
+	70,  // 31: madtom.v1.NoxActiveJobsResponse.studio:type_name -> madtom.v1.NoxStudioSettings
 	250, // 32: madtom.v1.NoxVectorPointItem.payload:type_name -> madtom.v1.NoxVectorPointItem.PayloadEntry
 	29,  // 33: madtom.v1.NoxVectorPointItem.related_messages:type_name -> madtom.v1.NoxMessageItem
 	73,  // 34: madtom.v1.NoxVectorInspectResponse.target_point:type_name -> madtom.v1.NoxVectorPointItem

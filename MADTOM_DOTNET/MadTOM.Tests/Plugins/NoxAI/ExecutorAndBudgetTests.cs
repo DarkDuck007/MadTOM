@@ -11,7 +11,7 @@ using Xunit;
 
 namespace MADTOM.Tests.Plugins.NoxAI;
 
-/// <summary>Doc Studio executor details (Active Jobs) and per-chat sandbox budgets (Sandbox → Budgets).</summary>
+/// <summary>Studio executor details (Active Jobs) and per-chat sandbox budgets (Sandbox → Budgets).</summary>
 [Collection("Sequential")]
 public class ExecutorAndBudgetTests
 {
@@ -48,7 +48,7 @@ public class ExecutorAndBudgetTests
 
     private static NoxJobProgressEvent Job(string id, string executor, string status = "running", long chat = -5) => new()
     {
-        JobId = id, JobType = executor == "" ? "image_studio" : "doc_studio", Executor = executor, ChatId = chat,
+        JobId = id, JobType = executor == "" ? "sticker_map" : "studio", Executor = executor, ChatId = chat,
         Status = status, Progress = 0.5, Details = "d", ElapsedMs = 3000
     };
 
@@ -74,16 +74,16 @@ public class ExecutorAndBudgetTests
     }
 
     [Fact]
-    public async Task RefreshCarriesExecutorAndDocGenSummary()
+    public async Task RefreshCarriesExecutorAndStudioSummary()
     {
         var client = new Client();
         client.Jobs.ActiveJobs.Add(Job("D-1", "vm"));
         client.Jobs.ActiveJobs.Add(Job("D-2", "bwrap"));
         client.Jobs.ActiveJobs.Add(Job("I-1", ""));
-        client.Jobs.DocGen = new NoxDocGenSettings
+        client.Jobs.Studio = new NoxStudioSettings
         {
             Executor = "auto", CopyToSandbox = true,
-            Sandbox = new NoxDocGenSandboxSettings { KeepJobs = 5, SyncMaxFileBytes = 52428800, ExecMarginS = 15, LockWaitS = 60 }
+            Sandbox = new NoxStudioSandboxSettings { KeepJobs = 5, SyncMaxFileBytes = 52428800, ExecMarginS = 15, LockWaitS = 60 }
         };
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
@@ -92,22 +92,22 @@ public class ExecutorAndBudgetTests
         Assert.Equal(new[] { "vm", "bwrap", "" }, vm.Jobs.Select(j => j.Executor));
         Assert.Equal(1, vm.VmJobCount);
         Assert.Equal(1, vm.BwrapJobCount);
-        Assert.Equal("Doc Studio executor: auto · copy to /data/documents: on · keep 5 jobs · sync ≤ 50 MB · lock wait 60s · exec margin 15s",
-            vm.DocGenSummary);
+        Assert.Equal("Studio executor: auto · copy to /data/documents: on · keep 5 jobs · sync ≤ 50 MB · lock wait 60s · exec margin 15s",
+            vm.StudioSummary);
     }
 
     [Fact]
-    public async Task DocGenSummaryWithoutSandboxSettingsAndWhenMissing()
+    public async Task StudioSummaryWithoutSandboxSettingsAndWhenMissing()
     {
-        var client = new Client { Jobs = new NoxActiveJobsResponse { DocGen = new NoxDocGenSettings { Executor = "bwrap" } } };
+        var client = new Client { Jobs = new NoxActiveJobsResponse { Studio = new NoxStudioSettings { Executor = "bwrap" } } };
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
-        Assert.Equal("Doc Studio executor: bwrap · copy to /data/documents: off", vm.DocGenSummary);
+        Assert.Equal("Studio executor: bwrap · copy to /data/documents: off", vm.StudioSummary);
 
         client.Jobs = new NoxActiveJobsResponse();
         await vm.RefreshJobs();
-        Assert.Equal("", vm.DocGenSummary);
+        Assert.Equal("", vm.StudioSummary);
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class ExecutorAndBudgetTests
         kept.ResumeExpiresInS = 21240;
         client.Jobs.ActiveJobs.Add(running);
         client.Jobs.ActiveJobs.Add(kept);
-        client.Jobs.DocGen = new NoxDocGenSettings
+        client.Jobs.Studio = new NoxStudioSettings
         {
             Executor = "auto", ReviewInlineSheets = 4, AutoContinueAttempts = 1, MaxContinuesPerJob = 3, ResumeTtlSeconds = 21600
         };
@@ -175,8 +175,8 @@ public class ExecutorAndBudgetTests
         Assert.Equal(1, vm.VmJobCount); // the kept job is not running anywhere
         Assert.Equal(1, vm.Jobs.Single(j => j.JobId == "D-1").Continues);
         Assert.Equal("work kept 5.9h · 0 continues used", vm.Jobs.Single(j => j.JobId == "D-2").ResumeLabel);
-        Assert.Equal("Doc Studio executor: auto · copy to /data/documents: off · inline review sheets 4 · auto-continue 1× · max continues 3 · kept 6h",
-            vm.DocGenSummary);
+        Assert.Equal("Studio executor: auto · copy to /data/documents: off · inline review sheets 4 · auto-continue 1× · max continues 3 · kept 6h",
+            vm.StudioSummary);
     }
 
     [Fact]

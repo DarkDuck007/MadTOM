@@ -162,7 +162,7 @@ type NoxChatControlServiceClient interface {
 	// Active Jobs & Vector Store Explorer
 	GetActiveJobs(ctx context.Context, in *NoxActiveJobsRequest, opts ...grpc.CallOption) (*NoxActiveJobsResponse, error)
 	InspectVectors(ctx context.Context, in *NoxVectorInspectRequest, opts ...grpc.CallOption) (*NoxVectorInspectResponse, error)
-	// Chat Images (Image Studio storage; images are strictly chat-bound)
+	// Chat Images (images are strictly chat-bound)
 	ListChatImages(ctx context.Context, in *NoxListChatImagesRequest, opts ...grpc.CallOption) (*NoxListChatImagesResponse, error)
 	GetChatImage(ctx context.Context, in *NoxGetChatImageRequest, opts ...grpc.CallOption) (*NoxGetChatImageResponse, error)
 	GetImageStorageStats(ctx context.Context, in *NoxImageStorageStatsRequest, opts ...grpc.CallOption) (*NoxImageStorageStatsResponse, error)
@@ -1222,7 +1222,7 @@ type NoxChatControlServiceServer interface {
 	// Active Jobs & Vector Store Explorer
 	GetActiveJobs(context.Context, *NoxActiveJobsRequest) (*NoxActiveJobsResponse, error)
 	InspectVectors(context.Context, *NoxVectorInspectRequest) (*NoxVectorInspectResponse, error)
-	// Chat Images (Image Studio storage; images are strictly chat-bound)
+	// Chat Images (images are strictly chat-bound)
 	ListChatImages(context.Context, *NoxListChatImagesRequest) (*NoxListChatImagesResponse, error)
 	GetChatImage(context.Context, *NoxGetChatImageRequest) (*NoxGetChatImageResponse, error)
 	GetImageStorageStats(context.Context, *NoxImageStorageStatsRequest) (*NoxImageStorageStatsResponse, error)

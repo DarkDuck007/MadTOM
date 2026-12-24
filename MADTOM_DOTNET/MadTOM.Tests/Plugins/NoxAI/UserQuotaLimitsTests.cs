@@ -71,8 +71,8 @@ public class UserQuotaLimitsTests
             LimitRequests.Add(request);
             var res = new NoxQuotaLimitsResponse { Kind = request.Kind, Id = request.Id, Name = "Alice" };
             res.Limits.Add(new NoxQuotaLimit { Key = "exempt", Group = "General", Label = "Exempt", Unit = "flag", DefaultValue = 0, OverrideValue = 1, EffectiveValue = 1 });
-            res.Limits.Add(new NoxQuotaLimit { Key = "doc.day", Group = "Document studio", Label = "Jobs per day", Unit = "jobs", DefaultValue = 6, EffectiveValue = 6, Used = 2.5 });
-            res.Limits.Add(new NoxQuotaLimit { Key = "doc.hour", Group = "Document studio", Label = "Jobs per hour", Unit = "jobs", DefaultValue = 2, OverrideValue = 0, EffectiveValue = 0 });
+            res.Limits.Add(new NoxQuotaLimit { Key = "studio.day", Group = "Studio", Label = "Jobs per day", Unit = "jobs", DefaultValue = 6, EffectiveValue = 6, Used = 2.5 });
+            res.Limits.Add(new NoxQuotaLimit { Key = "studio.hour", Group = "Studio", Label = "Jobs per hour", Unit = "jobs", DefaultValue = 2, OverrideValue = 0, EffectiveValue = 0 });
             res.Limits.Add(new NoxQuotaLimit { Key = "llm.user_5h", Group = "LLM", Label = "Calls 5h", Unit = "calls", DefaultValue = 0, EffectiveValue = 0 });
             return Call(res);
         }
@@ -112,9 +112,9 @@ public class UserQuotaLimitsTests
     }
 
     [Theory]
-    [InlineData(3.0, "jobs", "doc.day", "3 jobs")]
+    [InlineData(3.0, "jobs", "studio.day", "3 jobs")]
     [InlineData(2.5, "MB", "workspace.max_mb", "2.5 MB")]
-    [InlineData(0.0, "jobs", "doc.day", "Unlimited")]
+    [InlineData(0.0, "jobs", "studio.day", "Unlimited")]
     [InlineData(0.0, "posts", "channels.posts_per_day", "Off")]
     [InlineData(1.0, "flag", "exempt", "Yes")]
     [InlineData(0.0, "flag", "exempt", "No")]
@@ -165,7 +165,7 @@ public class UserQuotaLimitsTests
         Assert.Equal("501", vm.EditorUserIdText);
         var req = client.LimitRequests.Last();
         Assert.Equal(("user", 501L), (req.Kind, req.Id));
-        Assert.Equal(new[] { "exempt", "doc.day", "doc.hour", "llm.user_5h" }, vm.SubjectLimits.Select(l => l.Key));
+        Assert.Equal(new[] { "exempt", "studio.day", "studio.hour", "llm.user_5h" }, vm.SubjectLimits.Select(l => l.Key));
 
         var exempt = vm.SubjectLimits[0];
         Assert.True(exempt.IsFlag && exempt.EditFlag && exempt.HasOverride);
@@ -192,20 +192,20 @@ public class UserQuotaLimitsTests
         await Attach(vm, client);
         await Select(vm, client, vm.Subjects[0]);
 
-        var day = vm.SubjectLimits.First(l => l.Key == "doc.day");
+        var day = vm.SubjectLimits.First(l => l.Key == "studio.day");
         day.EditText = "-1";
         Assert.False(vm.TryBuildSetLimitRequest(day, out _, out var error));
         Assert.Contains(">= 0", error);
         day.EditText = "12.5";
         Assert.True(vm.TryBuildSetLimitRequest(day, out var built, out _));
-        Assert.Equal(("user", 501L, "doc.day", 12.5, false), (built.Kind, built.Id, built.Key, built.Value, built.Reset));
+        Assert.Equal(("user", 501L, "studio.day", 12.5, false), (built.Kind, built.Id, built.Key, built.Value, built.Reset));
 
         int loads = client.LimitRequests.Count;
         client.Warning = "sandbox daemon unreachable";
         day.EditText = "4";
         await vm.SetLimitAsync(day);
         var sent = client.SetRequests.Last();
-        Assert.Equal(("doc.day", 4.0, false), (sent.Key, sent.Value, sent.Reset));
+        Assert.Equal(("studio.day", 4.0, false), (sent.Key, sent.Value, sent.Reset));
         Assert.True(client.LimitRequests.Count > loads);
         Assert.Contains("sandbox daemon unreachable", vm.StatusMessage);
 
@@ -214,10 +214,10 @@ public class UserQuotaLimitsTests
         await vm.SetLimitAsync(exempt);
         Assert.Equal(0.0, client.SetRequests.Last().Value);
 
-        var hour = vm.SubjectLimits.First(l => l.Key == "doc.hour");
+        var hour = vm.SubjectLimits.First(l => l.Key == "studio.hour");
         await vm.ResetLimitAsync(hour);
         Assert.True(client.SetRequests.Last().Reset);
-        Assert.Equal("doc.hour", client.SetRequests.Last().Key);
+        Assert.Equal("studio.hour", client.SetRequests.Last().Key);
 
         int llmLists = client.ListUserQuotaCalls;
         var llm = vm.SubjectLimits.First(l => l.Key == "llm.user_5h");
@@ -231,7 +231,7 @@ public class UserQuotaLimitsTests
     {
         var (vm, client, manager) = Create();
         await using var mgr = manager;
-        var row = new QuotaLimitRow { Key = "doc.day", Unit = "jobs", EditText = "3" };
+        var row = new QuotaLimitRow { Key = "studio.day", Unit = "jobs", EditText = "3" };
         Assert.False(vm.TryBuildSetLimitRequest(row, out _, out var error));
         Assert.Contains("Select a user or chat", error);
         await vm.SetLimitAsync(row);

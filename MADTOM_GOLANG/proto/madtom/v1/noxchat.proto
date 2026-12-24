@@ -63,7 +63,7 @@ service NoxChatControlService {
   rpc GetActiveJobs(NoxActiveJobsRequest) returns (NoxActiveJobsResponse);
   rpc InspectVectors(NoxVectorInspectRequest) returns (NoxVectorInspectResponse);
 
-  // Chat Images (Image Studio storage; images are strictly chat-bound)
+  // Chat Images (images are strictly chat-bound)
   rpc ListChatImages(NoxListChatImagesRequest) returns (NoxListChatImagesResponse);
   rpc GetChatImage(NoxGetChatImageRequest) returns (NoxGetChatImageResponse);
   rpc GetImageStorageStats(NoxImageStorageStatsRequest) returns (NoxImageStorageStatsResponse);
@@ -758,28 +758,28 @@ message NoxActiveJobsRequest {
 
 message NoxJobProgressEvent {
   string job_id = 1;
-  string job_type = 2;          // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "image_studio"
+  string job_type = 2;          // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "studio"
   int64 chat_id = 3;
   string status = 4;            // "queued", "running", "completed", "failed", "cancelled", "interrupted", "resumable"
   double progress = 5;          // 0.0 .. 1.0
   string details = 6;
   int64 elapsed_ms = 7;
-  string executor = 8;          // doc_studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
+  string executor = 8;          // studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
   int32 continues = 9;
   int64 resume_expires_in_s = 10;
 }
 
-message NoxDocGenSandboxSettings {
+message NoxStudioSandboxSettings {
   int32 keep_jobs = 1;
   int64 sync_max_file_bytes = 2;
   int32 exec_margin_s = 3;
   int32 lock_wait_s = 4;
 }
 
-message NoxDocGenSettings {
-  string executor = 1;          // configured doc_gen.executor: auto | vm | bwrap
+message NoxStudioSettings {
+  string executor = 1;          // configured studio.executor: auto | vm | bwrap
   bool copy_to_sandbox = 2;
-  NoxDocGenSandboxSettings sandbox = 3;
+  NoxStudioSandboxSettings sandbox = 3;
   int32 review_inline_sheets = 4;
   int32 auto_continue_attempts = 5;
   int32 max_continues_per_job = 6;
@@ -791,7 +791,7 @@ message NoxActiveJobsResponse {
   uint32 decoded_size = 101;
 
   repeated NoxJobProgressEvent active_jobs = 1;
-  NoxDocGenSettings doc_gen = 2;
+  NoxStudioSettings studio = 2;
 }
 
 message NoxVectorInspectRequest {
@@ -821,7 +821,7 @@ message NoxVectorInspectResponse {
 }
 
 // ------------------------------------------------------------------------------
-// Chat Images (Image Studio)
+// Chat Images
 // Field names mirror the NoxChat Python RPC JSON (snake_case) so the probe can
 // unmarshal the bridge payload directly.
 // ------------------------------------------------------------------------------
@@ -1790,8 +1790,8 @@ message NoxQuotaLimitsRequest {
 }
 
 message NoxQuotaLimit {
-  string key = 1;               // e.g. "image.ai.per_hour" (see plans/2026-12-05-quota-overrides-all)
-  string group = 2;             // display group, e.g. "Image studio"
+  string key = 1;               // e.g. "studio.day" (see plans/2026-12-05-quota-overrides-all)
+  string group = 2;             // display group, e.g. "Studio"
   string label = 3;
   string unit = 4;              // calls | jobs | minutes | seconds | MB | flag
   double default_value = 5;     // from config.yaml for this subject; 0 = unlimited (flag: 0/1)
@@ -2144,7 +2144,7 @@ message NoxChannel {
   string updated_at = 17;
   string updated_by = 18;
   bool sandbox = 19;              // owner switch: the channel's sandbox VM
-  bool studios = 20;              // owner switch: image/document studios
+  bool studios = 20;              // owner switch: the Studio
 }
 
 message NoxChannelPost {
