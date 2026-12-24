@@ -13,8 +13,8 @@ Cause: `send_document` was described as taking sandbox files but only knew `DOC-
 - [x] AI images, agy agent files and gemini dirs removed from the Doc Studio (Image Studio still uses agy; `image_gen.enabled: false` since 2026-12-24)
 - [x] Memory: read-only config dir (OpenCode's in-process npm install hung it and used 10+ GB), `studio_max_rss_mb` restart, stopped when idle, dies with the bridge
 - [x] Real OpenCode 1.19.0 run with a scripted model: create, revise after restart, delete, expired
-- [ ] Commit, push, deploy to tp1 (bridge + noxchat restart while idle)
-- [ ] One real PDF job on tp1 with the real model: does `auto` see images and call tools well? If not, set `doc_gen.studio_model`
+- [x] Committed, pushed, deployed to tp1 (2026-12-24, NoxChat e1fb776)
+- [x] Real one-page PDF on tp1 with `auto`: 150 s, read an input image correctly, OpenCode peaked at 787 MB
 - [ ] MADTOM Studio: show `/healthz` `doc_studio.opencode` (alive, rss_mb, model)
 
 Old agy sessions can't be resumed: they answer `expired`, and NoxChat starts a new session on the kept work.
