@@ -31,7 +31,7 @@ commands, Studio jobs and follow-up turns that started without knowing what the 
 - Not in channels, guest chats or with `history-mode: agy`.
 
 ## Progress
-- 2026-12-25: built and tested, not yet committed or deployed.
+- 2026-12-25: built, tested, deployed to tp1 (NoxChat c4e9771, MADTOM 0492bc9, image 2026.12.25-2).
   - NoxChat: `src/vmagent/` (session, socket server, tool, store), interrupts through the scheduler, prompt + guide, quotas `agent.day` / `agent.sessions_per_hour`,
     Active Jobs rows with the chat's VM budget, docs (`docs/agent-mode.md`).
   - VM image: OpenCode 1.19.0 (pinned by hash), `noxagent.py`, ripgrep. nox-sandbox: vsock port 54 → NoxChat's socket.
@@ -39,7 +39,8 @@ commands, Studio jobs and follow-up turns that started without knowing what the 
     sessions checked in the VM.
   - MADTOM Studio: action-tool transcripts, API windows, channel drafts, agent-mode badge/task/new messages/events, `VM · tool` traces.
   - tp1 cleanup after the Studio merge done (old agy state, bubblewrap).
-- Open: the daemon's proxy end to end (needs the new daemon on tp1), then a live session in a test chat.
+- Live check on tp1 through the new daemon with the real model: message mid-task seen after the running tool call and followed, brief and chat event written,
+  `resume` remembered the work. Not yet seen: a session started by a user in Telegram. The model provider takes 3-60 s per call, so sessions feel as slow as that.
 
 ### Deploy
 1. New `nox-sandbox` binary, `noxchat_socket_path: /run/noxchat/agent.sock` in `/etc/nox-sandbox/host.yaml`.
