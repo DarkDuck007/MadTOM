@@ -79,10 +79,26 @@ public sealed class ChatTraceRowModel
     public string Kind { get; init; } = string.Empty;
     public string Content { get; init; } = string.Empty;
 
+    public static string FormatToolName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        const string vmPrefix = "vm:";
+        if (name.StartsWith(vmPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            string tool = name[vmPrefix.Length..].Trim();
+            return tool.Length > 0 ? $"VM · {tool}" : name;
+        }
+        return name;
+    }
+
     public string KindForegroundHex => Kind switch
     {
         "user_reaction" => "#F472B6",
-        "bot_reaction" => "#34D399",
+        "bot_reaction" or "bot_message" or "bot_media" or "bot_message_edit" => "#34D399",
+        "tool_error" or "bot_action_error" or "memory_error" or "operation_error" or "bot_action_cancelled" => "#F87171",
+        "rag_result" => "#38BDF8",
+        "discussion_hidden_followups" => "#FBBF24",
+        _ when Content.StartsWith("VM · ", StringComparison.Ordinal) => "#2DD4BF",
         _ => "#A78BFA"
     };
 }
@@ -235,7 +251,8 @@ public sealed partial class RawLogsApiTabViewModel
                 var snapshot = new RawApiCallItemModel
                 {
                     CallId = call.CallId, TimestampUnixNano = call.TimestampUnixNano,
-                    ChatName = call.ChatName, RequestJson = call.RequestJson, ResponseJson = call.ResponseJson
+                    ChatName = call.ChatName, IsAgentMode = call.IsAgentMode,
+                    RequestJson = call.RequestJson, ResponseJson = call.ResponseJson
                 };
                 snapshot.ReplaceImages(call.Images.ToArray());
                 snapshot.ReplaceParsedTurns(call.ParsedTurns.ToArray());
@@ -365,8 +382,25 @@ public sealed partial class RawLogsApiTabViewModel
         string key = "event:" + trace.EventId;
         if (checkDuplicate && rows.Any(r => r.Key == key)) return false;
         string content = trace.Content ?? string.Empty;
+        string? vmToolLabel = null;
         if (trace.Attributes.Count > 0)
-            content += (content.Length > 0 ? "  " : string.Empty) + string.Join("  ", trace.Attributes.Select(a => $"{a.Key}={a.Value}"));
+        {
+            var attrs = new List<string>(trace.Attributes.Count);
+            foreach (var a in trace.Attributes)
+            {
+                if (string.Equals(a.Key, "name", StringComparison.Ordinal) &&
+                    a.Value.StartsWith("vm:", StringComparison.OrdinalIgnoreCase))
+                {
+                    vmToolLabel = ChatTraceRowModel.FormatToolName(a.Value);
+                    continue;
+                }
+                attrs.Add($"{a.Key}={a.Value}");
+            }
+            if (attrs.Count > 0)
+                content += (content.Length > 0 ? "  " : string.Empty) + string.Join("  ", attrs);
+        }
+        if (!string.IsNullOrEmpty(vmToolLabel))
+            content = content.Length > 0 ? $"{vmToolLabel}  {content}" : vmToolLabel;
         rows.Add(new ChatTraceRowModel
         {
             Key = key,
@@ -761,21 +795,21 @@ public sealed partial class RawLogsApiTabViewModel
             if (FindLiteral(NormalizeApiFilter(call.RequestJson), normalizedQuery, false).Start >= 0 ||
                 FindLiteral(NormalizeApiFilter(call.ResponseJson), normalizedQuery, false).Start >= 0)
                 return true;
+            if (call.HasParsedTurns && MatchesParsedTurns(call.ParsedTurns, normalizedQuery))
+                return true;
             return false;
         }
 
         if (predecodedChatPayloads != null && predecodedChatPayloads.TryGetValue(call.CallId, out var cachedPair))
         {
             hadPayload = true;
-            return FindLiteral(NormalizeApiFilter(cachedPair.RequestJson), normalizedQuery, false).Start >= 0 ||
-                   FindLiteral(NormalizeApiFilter(cachedPair.ResponseJson), normalizedQuery, false).Start >= 0;
+            return MatchesRawOrToolCallPayloads(cachedPair.RequestJson, cachedPair.ResponseJson, normalizedQuery);
         }
 
         if (_chatCache.TryGetCallPlaintext(nodeId, groupKey, call.CallId, out string cachedReq, out string cachedResp))
         {
             hadPayload = true;
-            return FindLiteral(NormalizeApiFilter(cachedReq), normalizedQuery, false).Start >= 0 ||
-                   FindLiteral(NormalizeApiFilter(cachedResp), normalizedQuery, false).Start >= 0;
+            return MatchesRawOrToolCallPayloads(cachedReq, cachedResp, normalizedQuery);
         }
 
         var record = _apiCache.GetRecord(nodeId, call.CallId);
@@ -784,12 +818,55 @@ public sealed partial class RawLogsApiTabViewModel
             hadPayload = true;
             string reqText = FormatJsonForDisplay(record.RawRequestJson);
             string respText = FormatJsonForDisplay(record.RawResponseJson);
-            if (FindLiteral(NormalizeApiFilter(reqText), normalizedQuery, false).Start >= 0 ||
-                FindLiteral(NormalizeApiFilter(respText), normalizedQuery, false).Start >= 0)
+            if (MatchesRawOrToolCallPayloads(reqText, respText, normalizedQuery))
                 return true;
         }
 
         return false;
+    }
+
+    internal static bool MatchesParsedTurns(IReadOnlyList<ParsedTurnItemModel> turns, string normalizedQuery)
+    {
+        for (int i = 0; i < turns.Count; i++)
+        {
+            var turn = turns[i];
+            if (!string.IsNullOrEmpty(turn.ThoughtText) &&
+                FindLiteral(NormalizeApiFilter(turn.ThoughtText), normalizedQuery, false).Start >= 0)
+                return true;
+            if (turn.HasChatEntries)
+            {
+                for (int j = 0; j < turn.ChatEntries.Count; j++)
+                {
+                    if (FindLiteral(NormalizeApiFilter(turn.ChatEntries[j].FullText), normalizedQuery, false).Start >= 0)
+                        return true;
+                }
+            }
+            else if (!string.IsNullOrEmpty(turn.Text) &&
+                     FindLiteral(NormalizeApiFilter(turn.Text), normalizedQuery, false).Start >= 0)
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool MatchesRawOrToolCallPayloads(string? requestJson, string? responseJson, string normalizedQuery)
+    {
+        if (!string.IsNullOrEmpty(requestJson) &&
+            FindLiteral(NormalizeApiFilter(requestJson), normalizedQuery, false).Start >= 0)
+            return true;
+        if (!string.IsNullOrEmpty(responseJson) &&
+            FindLiteral(NormalizeApiFilter(responseJson), normalizedQuery, false).Start >= 0)
+            return true;
+
+        bool hasToolCalls = (!string.IsNullOrEmpty(requestJson) && requestJson.Contains("\"tool_calls\"", StringComparison.Ordinal)) ||
+                            (!string.IsNullOrEmpty(responseJson) && responseJson.Contains("\"tool_calls\"", StringComparison.Ordinal));
+        if (!hasToolCalls) return false;
+
+        var parsed = NoxChatSessionParser.Parse(new RawApiCallItemModel
+        {
+            RequestJson = requestJson ?? string.Empty,
+            ResponseJson = responseJson ?? string.Empty
+        });
+        return MatchesParsedTurns(parsed, normalizedQuery);
     }
 
     [RelayCommand]
@@ -882,7 +959,8 @@ public sealed partial class RawLogsApiTabViewModel
 
                             if (FindLiteral(NormalizeApiFilter(prepared.RequestJson), q, false).Start >= 0 ||
                                 FindLiteral(NormalizeApiFilter(prepared.ResponseJson), q, false).Start >= 0 ||
-                                FindLiteral(NormalizeApiFilter(fullRec.ErrorMessage), q, false).Start >= 0)
+                                FindLiteral(NormalizeApiFilter(fullRec.ErrorMessage), q, false).Start >= 0 ||
+                                (prepared.HasParsedTurns && MatchesParsedTurns(prepared.ParsedTurns, q)))
                             {
                                 _chatContentSearchMatchCallIds.Add(call.CallId);
                             }
@@ -1141,6 +1219,7 @@ public sealed partial class RawLogsApiTabViewModel
         target.ResponseJson = prepared.ResponseJson;
         target.ReplaceImages(prepared.Images.ToArray());
         target.ReplaceParsedTurns(prepared.ParsedTurns.ToArray());
+        target.IsAgentMode = prepared.IsAgentMode;
         if (string.IsNullOrEmpty(target.ChatName) && !string.IsNullOrEmpty(prepared.ChatName)) target.ChatName = prepared.ChatName;
         target.IsDetailsLoaded = true;
     }
@@ -1171,6 +1250,15 @@ public sealed partial class RawLogsApiTabViewModel
                             (latestByMsgId ??= new())[diffMid] = rxText;
                         }
                     }
+                    else if (entry.IsBot && !entry.IsFailed &&
+                             string.Equals(entry.ActionKind, "react", StringComparison.Ordinal) &&
+                             entry.TargetMessageId is long targetId &&
+                             !string.IsNullOrWhiteSpace(entry.Body))
+                    {
+                        latestByMsgId ??= new();
+                        latestByMsgId.TryGetValue(targetId, out var existing);
+                        latestByMsgId[targetId] = MergeBotReaction(existing, entry.Body.Trim());
+                    }
                 }
             }
         }
@@ -1192,6 +1280,27 @@ public sealed partial class RawLogsApiTabViewModel
                 }
             }
         }
+    }
+
+    private static string MergeBotReaction(string? existing, string emoji)
+    {
+        if (string.IsNullOrWhiteSpace(existing))
+            return $"{emoji} Nox (You)";
+
+        var parts = existing.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i].Trim();
+            if (part.StartsWith(emoji, StringComparison.Ordinal) &&
+                (part.Length == emoji.Length || char.IsWhiteSpace(part[emoji.Length])))
+            {
+                if (part.Contains("(You)", StringComparison.OrdinalIgnoreCase))
+                    return existing;
+                parts[i] = part.Length == emoji.Length ? $"{emoji} Nox (You)" : $"{part}, Nox (You)";
+                return string.Join("; ", parts.Select(p => p.Trim()));
+            }
+        }
+        return $"{existing.TrimEnd(';', ' ')}; {emoji} Nox (You)";
     }
 
     private static void DisposeImages(RawApiCallItemModel prepared)

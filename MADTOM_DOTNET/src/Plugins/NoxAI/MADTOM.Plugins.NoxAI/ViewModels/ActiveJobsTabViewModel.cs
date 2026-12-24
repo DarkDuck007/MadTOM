@@ -58,6 +58,7 @@ public sealed partial class ActiveJobItemModel : ObservableObject
     /// <summary>Friendly label for known job types; unknown types fall back to the raw identifier.</summary>
     public string JobTypeLabel => JobType switch
     {
+        "agent" => "🤖 Agent mode",
         "studio" => "🎬 Studio",
         "sticker_pack_analysis" => "📦 Sticker pack analysis",
         "sticker_map" => "🗺 Sticker map",
@@ -72,7 +73,7 @@ public sealed partial class ActiveJobItemModel : ObservableObject
     public string StatusLine => ChatId != 0 ? $"{Status} · chat {ChatId}" : Status;
 
     public static bool IsTerminalStatus(string status) =>
-        status is "completed" or "failed" or "cancelled" or "interrupted";
+        status is "completed" or "failed" or "cancelled" or "interrupted" or "expired";
 }
 
 public sealed partial class ActiveJobsTabViewModel : ObservableObject

@@ -30,11 +30,16 @@ type Backend struct {
 	uidMu        sync.Mutex
 	nextUIDSlot  int
 	freeUIDSlots []int
-	ttsHandler   vmm.TTSHandler
+	ttsHandler   vmm.GuestHandler
+	noxHandler   vmm.GuestHandler
 }
 
-func (backend *Backend) SetTTSHandler(handler vmm.TTSHandler) {
+func (backend *Backend) SetTTSHandler(handler vmm.GuestHandler) {
 	backend.ttsHandler = handler
+}
+
+func (backend *Backend) SetNoxChatHandler(handler vmm.GuestHandler) {
+	backend.noxHandler = handler
 }
 
 func New(host config.Host) *Backend {
@@ -100,8 +105,7 @@ type machine struct {
 	done              chan struct{}
 	waitErr           error
 	pid               int
-	ttsListener       net.Listener
-	ttsCancel         context.CancelFunc
+	guests            *guestListeners
 	stopMu            sync.Mutex
 	stopped           bool
 }
@@ -166,30 +170,13 @@ func (backend *Backend) start(ctx context.Context, spec vmm.Spec, snapshot *vmm.
 	if err := os.Chown(sockets, jailID, jailID); err != nil {
 		return nil, err
 	}
-	var ttsListener net.Listener
-	if spec.EnableTTS && backend.ttsHandler != nil && host.TTSSocketPath != "" && (spec.Role == vmm.RoleChat || spec.Role == vmm.RoleTemp) {
-		port := host.TTSVsockPort
-		if port == 0 {
-			port = config.DefaultTTSVsockPort
-		}
-		ttsPath := filepath.Join(sockets, fmt.Sprintf("v_%d", port))
-		ln, err := net.Listen("unix", ttsPath)
-		if err != nil {
-			return nil, fmt.Errorf("listen tts vsock: %w", err)
-		}
-		if err := os.Chown(ttsPath, jailID, jailID); err != nil {
-			_ = ln.Close()
-			return nil, fmt.Errorf("chown tts vsock: %w", err)
-		}
-		if err := os.Chmod(ttsPath, 0600); err != nil {
-			_ = ln.Close()
-			return nil, fmt.Errorf("chmod tts vsock: %w", err)
-		}
-		ttsListener = ln
+	guests, err := backend.listenGuests(spec, sockets, jailID)
+	if err != nil {
+		return nil, err
 	}
 	defer func() {
-		if !launched && ttsListener != nil {
-			_ = ttsListener.Close()
+		if !launched {
+			guests.close()
 		}
 	}()
 	for _, asset := range []struct {
@@ -241,21 +228,8 @@ func (backend *Backend) start(ctx context.Context, spec vmm.Spec, snapshot *vmm.
 	launched = true
 	machine := &machine{spec: spec, host: host, dir: dir, root: root, cmd: cmd, jailID: jailID,
 		releaseUID: func() { backend.releaseUIDSlot(uidSlot) }, launcherDone: make(chan struct{}),
-		done: make(chan struct{}), cgroup: cgroup, ttsListener: ttsListener}
-	if ttsListener != nil {
-		ttsCtx, ttsCancel := context.WithCancel(context.Background())
-		machine.ttsCancel = ttsCancel
-		handler := backend.ttsHandler
-		go func() {
-			for {
-				conn, err := ttsListener.Accept()
-				if err != nil {
-					return
-				}
-				go handler(ttsCtx, spec, conn)
-			}
-		}()
-	}
+		done: make(chan struct{}), cgroup: cgroup, guests: guests}
+	guests.serve(spec)
 	machine.client = &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -658,12 +632,7 @@ func (machine *machine) Stop(ctx context.Context) error {
 	if machine.stopped {
 		return nil
 	}
-	if machine.ttsCancel != nil {
-		machine.ttsCancel()
-	}
-	if machine.ttsListener != nil {
-		_ = machine.ttsListener.Close()
-	}
+	machine.guests.close()
 	if err := machine.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return err
 	}

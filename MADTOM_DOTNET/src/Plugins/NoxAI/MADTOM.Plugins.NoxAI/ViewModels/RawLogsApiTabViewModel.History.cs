@@ -90,9 +90,13 @@ public sealed partial class RawLogsApiTabViewModel
     private bool MatchesCurrentApiFilter(RawApiCallItemModel item) =>
         _apiContentMatches?.Contains(item.CallId) ?? MatchesApiFilter(item, ApiFilter);
 
-    public static bool MatchesApiContent(NoxRawApiCallRecord record, string query) =>
-        FindLiteral(NormalizeApiFilter(FormatJsonForDisplay(record.RawRequestJson)), NormalizeApiFilter(query), false).Start >= 0 ||
-        FindLiteral(NormalizeApiFilter(FormatJsonForDisplay(record.RawResponseJson)), NormalizeApiFilter(query), false).Start >= 0;
+    public static bool MatchesApiContent(NoxRawApiCallRecord record, string query)
+    {
+        string normalizedQuery = NormalizeApiFilter(query);
+        string req = FormatJsonForDisplay(record.RawRequestJson);
+        string resp = FormatJsonForDisplay(record.RawResponseJson);
+        return MatchesRawOrToolCallPayloads(req, resp, normalizedQuery);
+    }
 
     [RelayCommand]
     public async Task SearchApiContentAsync()

@@ -56,6 +56,7 @@ public sealed partial class ChatFileItemModel : ObservableObject
         "image" => "🖼 image",
         "document" => "📄 doc",
         "file" => "📁 file",
+        "bundle" => "📦 bundle",
         _ => string.IsNullOrEmpty(Store) ? "file" : Store
     };
 
@@ -65,6 +66,7 @@ public sealed partial class ChatFileItemModel : ObservableObject
         "telegram" => "📷 telegram",
         "studio" => "🎨 studio",
         "job_input" => "📥 job_input",
+        "transfer" => "🔀 transfer",
         _ => string.IsNullOrEmpty(Origin) ? "unknown" : Origin
     };
 
@@ -72,6 +74,8 @@ public sealed partial class ChatFileItemModel : ObservableObject
     {
         "video" or "animation" when DurationSec > 0 => $"▶ {DurationSec:0.#}s",
         "video" or "animation" => "▶ video",
+        "audio" when DurationSec > 0 => $"🎵 {DurationSec:0.#}s",
+        "audio" => "🎵 audio",
         "pdf" when PageCount > 0 => $"📄 {PageCount}p",
         "pptx" or "ppt" or "odp" when PageCount > 0 => $"📊 {PageCount}s",
         _ when Width > 0 && Height > 0 => $"{Width}×{Height}",
@@ -83,10 +87,11 @@ public sealed partial class ChatFileItemModel : ObservableObject
         "image" => "🖼",
         "animation" => "🎞",
         "video" => "🎥",
+        "audio" => "🎵",
         "pdf" => "📄",
         "pptx" or "ppt" or "odp" => "📊",
         "docx" or "xlsx" or "csv" => "📝",
-        "txt" or "md" or "json" => "📃",
+        "txt" or "md" or "json" or "html" or "svg" or "srt" or "vtt" => "📃",
         _ => "📁"
     };
 
@@ -104,7 +109,7 @@ public sealed partial class ChatFileItemModel : ObservableObject
             {
                 return (PageCount > 0 ? $"{PageCount} page{(PageCount == 1 ? "" : "s")} · " : "") + $"{SizeText} · {CreatedText}";
             }
-            if (Kind is "video" or "animation" || DurationSec > 0)
+            if (Kind is "video" or "animation" or "audio" || DurationSec > 0)
             {
                 return (DurationSec > 0 ? $"{DurationSec:0.#}s · " : "") + (Width > 0 ? $"{DimensionsText} · " : "") + $"{SizeText}";
             }
@@ -257,8 +262,10 @@ public sealed partial class ChatFilesTabViewModel : ObservableObject
     {
         "All origins",
         "generated",
+        "studio",
         "telegram",
-        "job_input"
+        "job_input",
+        "transfer"
     };
 
     public IReadOnlyList<string> TypeFilters { get; } = new[]
@@ -266,6 +273,8 @@ public sealed partial class ChatFilesTabViewModel : ObservableObject
         "All types",
         "Images",
         "Videos & GIFs",
+        "Animations",
+        "Audio",
         "PDFs",
         "Presentations",
         "Documents & Text"
@@ -547,6 +556,8 @@ public sealed partial class ChatFilesTabViewModel : ObservableObject
     {
         "Images" => "image",
         "Videos & GIFs" => "video",
+        "Animations" => "animation",
+        "Audio" => "audio",
         "PDFs" => "pdf",
         "Presentations" => "pptx",
         "Documents & Text" => "document",
@@ -559,7 +570,9 @@ public sealed partial class ChatFilesTabViewModel : ObservableObject
         if (node == null) return;
         int generation = Interlocked.Increment(ref _loadGeneration);
         long chatId = SelectedChatUsage?.ChatId ?? 0;
-        string origin = SelectedOriginFilter is "generated" or "telegram" or "job_input" ? SelectedOriginFilter : string.Empty;
+        string origin = SelectedOriginFilter is "generated" or "studio" or "telegram" or "job_input" or "transfer"
+            ? SelectedOriginFilter
+            : string.Empty;
         string kindFilter = MapTypeFilter(SelectedTypeFilter);
         int offset = append ? _items.Count : 0;
 
@@ -753,7 +766,7 @@ public sealed partial class ChatFilesTabViewModel : ObservableObject
             return;
         }
 
-        if (item.Kind is "txt" or "md" or "json" or "csv")
+        if (item.Kind is "txt" or "md" or "json" or "csv" or "html" or "svg" or "srt" or "vtt")
         {
             await LoadTextPreviewAsync(item);
             return;

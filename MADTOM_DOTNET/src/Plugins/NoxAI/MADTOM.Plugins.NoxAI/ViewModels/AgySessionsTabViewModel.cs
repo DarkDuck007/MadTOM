@@ -73,6 +73,81 @@ public sealed class AgySessionRow
     }
 }
 
+public sealed class ApiWindowRow
+{
+    public long ChatId { get; init; }
+    public string ChatTitle { get; init; } = string.Empty;
+    public long HeadMsgId { get; init; }
+    public long Messages { get; init; }
+    public long HistoryTokens { get; init; }
+    public long ChunkDrops { get; init; }
+    public long BudgetDrops { get; init; }
+    public long Resets { get; init; }
+    public long EditsShown { get; init; }
+    public double CacheHit { get; init; }
+    public long LastPromptTokens { get; init; }
+    public long LastCachedTokens { get; init; }
+    public long IdleSeconds { get; init; }
+    public long Calls { get; init; }
+
+    public double FillFraction { get; init; }
+    public string HeadMsgText { get; init; } = string.Empty;
+    public string MessagesText { get; init; } = string.Empty;
+    public string HistoryTokensText { get; init; } = string.Empty;
+    public string CacheHitText { get; init; } = string.Empty;
+    public string LastCallText { get; init; } = string.Empty;
+    public string DropsText { get; init; } = string.Empty;
+    public string IdleText { get; init; } = string.Empty;
+
+    public static ApiWindowRow FromProto(NoxApiWindow window, long historyMaxTokens = 0)
+    {
+        double fillFraction = historyMaxTokens > 0
+            ? Math.Clamp((double)window.HistoryTokens / historyMaxTokens, 0.0, 1.0)
+            : 0.0;
+
+        string historyText = historyMaxTokens > 0
+            ? $"{AgySessionsTabViewModel.FormatTokens(window.HistoryTokens)} / {AgySessionsTabViewModel.FormatTokens(historyMaxTokens)}"
+            : AgySessionsTabViewModel.FormatTokens(window.HistoryTokens);
+
+        string lastCallText = window.LastPromptTokens > 0
+            ? $"{AgySessionsTabViewModel.FormatTokens(window.LastCachedTokens)} / {AgySessionsTabViewModel.FormatTokens(window.LastPromptTokens)}"
+            : "—";
+
+        var dropParts = new List<string>(3);
+        if (window.ChunkDrops > 0) dropParts.Add($"chunk {window.ChunkDrops.ToString(CultureInfo.InvariantCulture)}");
+        if (window.BudgetDrops > 0) dropParts.Add($"budget {window.BudgetDrops.ToString(CultureInfo.InvariantCulture)}");
+        if (window.Resets > 0) dropParts.Add($"reset {window.Resets.ToString(CultureInfo.InvariantCulture)}");
+
+        return new ApiWindowRow
+        {
+            ChatId = window.ChatId,
+            ChatTitle = string.IsNullOrWhiteSpace(window.ChatTitle)
+                ? window.ChatId.ToString(CultureInfo.InvariantCulture)
+                : window.ChatTitle,
+            HeadMsgId = window.HeadMsgId,
+            Messages = window.Messages,
+            HistoryTokens = window.HistoryTokens,
+            ChunkDrops = window.ChunkDrops,
+            BudgetDrops = window.BudgetDrops,
+            Resets = window.Resets,
+            EditsShown = window.EditsShown,
+            CacheHit = window.CacheHit,
+            LastPromptTokens = window.LastPromptTokens,
+            LastCachedTokens = window.LastCachedTokens,
+            IdleSeconds = window.IdleSeconds,
+            Calls = window.Calls,
+            FillFraction = fillFraction,
+            HeadMsgText = window.HeadMsgId > 0 ? $"#{window.HeadMsgId.ToString(CultureInfo.InvariantCulture)}" : "—",
+            MessagesText = window.Messages.ToString(CultureInfo.InvariantCulture),
+            HistoryTokensText = historyText,
+            CacheHitText = $"{Math.Round(Math.Clamp(window.CacheHit, 0.0, 1.0) * 100.0).ToString("0", CultureInfo.InvariantCulture)}%",
+            LastCallText = lastCallText,
+            DropsText = dropParts.Count > 0 ? string.Join(" · ", dropParts) : "—",
+            IdleText = AgySessionsTabViewModel.FormatIdleDuration(window.IdleSeconds)
+        };
+    }
+}
+
 public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposable
 {
     private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(10);
@@ -85,6 +160,14 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
         ("max_turns", "Turn limit", "max turns"),
         ("expired", "Bridge lost session", "expired"),
         ("reset", "Reset (/clear)", "reset")
+    };
+
+    private static readonly (string Code, string Label, string ShortLabel)[] WindowCounterDefinitions =
+    {
+        ("resets", "Window resets", "resets"),
+        ("chunk_drops", "Chunk drops", "chunk drops"),
+        ("budget_drops", "Budget drops", "budget drops"),
+        ("edits_shown", "Edits shown", "edits")
     };
 
     private readonly NoxNodeManager _nodeManager;
@@ -107,24 +190,37 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasHistoryMode))]
+    [NotifyPropertyChangedFor(nameof(IsWindowMode))]
+    [NotifyPropertyChangedFor(nameof(PrimaryCardTitle))]
+    [NotifyPropertyChangedFor(nameof(CountersTitle))]
+    [NotifyPropertyChangedFor(nameof(TableTitle))]
     private string _historyMode = string.Empty;
 
     public bool HasHistoryMode => !string.IsNullOrWhiteSpace(HistoryMode);
+    public bool IsWindowMode => string.Equals(HistoryMode, "api_window", StringComparison.OrdinalIgnoreCase);
+    public string PrimaryCardTitle => IsWindowMode ? "WINDOW EVENTS" : "REBUILDS";
+    public string CountersTitle => IsWindowMode ? "WINDOW COUNTERS" : "REBUILDS BY REASON";
+    public string TableTitle => IsWindowMode ? "ACTIVE HISTORY WINDOWS" : "ACTIVE SESSIONS";
 
     [ObservableProperty] private string _rebuildSummary = "—";
     [ObservableProperty] private string _tokenSummary = "—";
     [ObservableProperty] private string _settingsSummary = "—";
 
     public ObservableCollection<AgySessionRow> Sessions { get; } = new();
+    public ObservableCollection<ApiWindowRow> Windows { get; } = new();
     public ObservableCollection<AgyRebuildReasonRow> RebuildReasons { get; } = new();
+    public ObservableCollection<AgyRebuildReasonRow> WindowCounters { get; } = new();
 
     public bool HasSessions => Sessions.Count > 0;
+    public bool HasWindows => Windows.Count > 0;
 
     public AgySessionsTabViewModel(NoxNodeManager nodeManager)
     {
         _nodeManager = nodeManager;
         PopulateEmptyRebuildReasons();
+        PopulateEmptyWindowCounters();
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSessions));
+        Windows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasWindows));
     }
 
     public static string FormatTokens(long tokens)
@@ -202,7 +298,9 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
             _ = DispatchUiAsync(() =>
             {
                 Sessions.Clear();
+                Windows.Clear();
                 PopulateEmptyRebuildReasons();
+                PopulateEmptyWindowCounters();
                 HistoryMode = string.Empty;
                 RebuildSummary = "—";
                 TokenSummary = "—";
@@ -280,6 +378,7 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
         ArgumentNullException.ThrowIfNull(resp);
 
         HistoryMode = resp.HistoryMode?.Trim() ?? string.Empty;
+        bool isWindowMode = IsWindowMode;
 
         var counts = resp.Rebuilds;
         long[] countValues =
@@ -303,14 +402,47 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
             });
         }
 
-        RebuildSummary = BuildRebuildSummary(countValues, resp.SinceUnix, now);
-        TokenSummary = BuildTokenSummary(resp.InputTokens, resp.WarmCacheHit);
-        SettingsSummary = BuildSettingsSummary(resp.Settings);
+        var winCounts = resp.WindowCounters;
+        long[] winCountValues =
+        {
+            winCounts?.Resets ?? 0,
+            winCounts?.ChunkDrops ?? 0,
+            winCounts?.BudgetDrops ?? 0,
+            winCounts?.EditsShown ?? 0
+        };
+
+        WindowCounters.Clear();
+        for (int i = 0; i < WindowCounterDefinitions.Length; i++)
+        {
+            WindowCounters.Add(new AgyRebuildReasonRow
+            {
+                Code = WindowCounterDefinitions[i].Code,
+                Label = WindowCounterDefinitions[i].Label,
+                Count = winCountValues[i]
+            });
+        }
+
+        RebuildSummary = isWindowMode
+            ? BuildWindowSummary(winCountValues, resp.SinceUnix, now)
+            : BuildRebuildSummary(countValues, resp.SinceUnix, now);
+        TokenSummary = isWindowMode
+            ? BuildWindowTokenSummary(resp.InputTokens, resp.WarmCacheHit)
+            : BuildTokenSummary(resp.InputTokens, resp.WarmCacheHit);
+        SettingsSummary = isWindowMode
+            ? BuildWindowSettingsSummary(resp.Settings)
+            : BuildSettingsSummary(resp.Settings);
 
         Sessions.Clear();
         foreach (var session in resp.Sessions)
         {
             Sessions.Add(AgySessionRow.FromProto(session));
+        }
+
+        long historyMaxTokens = resp.Settings?.HistoryMaxTokens ?? 0;
+        Windows.Clear();
+        foreach (var window in resp.Windows)
+        {
+            Windows.Add(ApiWindowRow.FromProto(window, historyMaxTokens));
         }
 
         if (!string.IsNullOrWhiteSpace(resp.Error))
@@ -322,8 +454,86 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
         {
             ErrorText = string.Empty;
             string modeSuffix = string.IsNullOrEmpty(HistoryMode) ? string.Empty : $" ({HistoryMode})";
-            StatusText = $"Loaded {Sessions.Count} active session{(Sessions.Count == 1 ? "" : "s")}{modeSuffix} · updated {now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
+            StatusText = isWindowMode
+                ? $"Loaded {Windows.Count} active window{(Windows.Count == 1 ? "" : "s")}{modeSuffix} · updated {now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}"
+                : $"Loaded {Sessions.Count} active session{(Sessions.Count == 1 ? "" : "s")}{modeSuffix} · updated {now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
         }
+    }
+
+    private static string BuildWindowSummary(long[] countValues, long sinceUnix, DateTimeOffset now)
+    {
+        long total = 0;
+        for (int i = 0; i < countValues.Length; i++)
+        {
+            total += countValues[i];
+        }
+
+        string noun = total == 1 ? "window event" : "window events";
+        string header = sinceUnix > 0
+            ? $"{total.ToString(CultureInfo.InvariantCulture)} {noun} since {DateTimeOffset.FromUnixTimeSeconds(sinceUnix).ToOffset(now.Offset).ToString("HH:mm", CultureInfo.InvariantCulture)}"
+            : $"{total.ToString(CultureInfo.InvariantCulture)} {noun}";
+
+        var nonZero = new List<(string ShortLabel, long Count, int Index)>();
+        for (int i = 0; i < WindowCounterDefinitions.Length; i++)
+        {
+            if (countValues[i] > 0)
+            {
+                nonZero.Add((WindowCounterDefinitions[i].ShortLabel, countValues[i], i));
+            }
+        }
+
+        if (nonZero.Count == 0)
+        {
+            return header;
+        }
+
+        nonZero.Sort((a, b) =>
+        {
+            int cmp = b.Count.CompareTo(a.Count);
+            return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+        });
+
+        string breakdown = string.Join(" · ", nonZero.Select(x => $"{x.ShortLabel} {x.Count.ToString(CultureInfo.InvariantCulture)}"));
+        return $"{header} — {breakdown}";
+    }
+
+    private static string BuildWindowTokenSummary(NoxAgyInputTokensByKind? inputTokens, double warmCacheHit)
+    {
+        long uncached = (inputTokens?.Warm?.Uncached ?? 0) + (inputTokens?.Bootstrap?.Uncached ?? 0);
+        long cached = (inputTokens?.Warm?.Cached ?? 0) + (inputTokens?.Bootstrap?.Cached ?? 0);
+        long calls = (inputTokens?.Warm?.Calls ?? 0) + (inputTokens?.Bootstrap?.Calls ?? 0);
+
+        double hit = uncached + cached > 0
+            ? (double)cached / (uncached + cached)
+            : warmCacheHit;
+        string hitPct = Math.Round(Math.Clamp(hit, 0.0, 1.0) * 100.0)
+            .ToString("0", CultureInfo.InvariantCulture);
+        string callWord = calls == 1 ? "call" : "calls";
+
+        return $"Prompt: {FormatTokens(uncached)} uncached · {FormatTokens(cached)} cached ({hitPct}% hit) over {calls.ToString(CultureInfo.InvariantCulture)} {callWord}";
+    }
+
+    private static string BuildWindowSettingsSummary(NoxAgySessionSettings? settings)
+    {
+        if (settings == null)
+        {
+            return "No settings reported";
+        }
+
+        string basePart = settings.WorkingDialogueTurns > 0
+            ? settings.WorkingDialogueTurns.ToString(CultureInfo.InvariantCulture)
+            : "default";
+        string chunkPart = settings.HistoryChunkSize > 0
+            ? $"+{settings.HistoryChunkSize.ToString(CultureInfo.InvariantCulture)}"
+            : "+default";
+        string historyCapPart = settings.HistoryMaxTokens > 0
+            ? $"history cap {FormatCompactTokens(settings.HistoryMaxTokens)}"
+            : "history cap off";
+        string contextPart = settings.MaxContextTokens > 0
+            ? $"max context {FormatCompactTokens(settings.MaxContextTokens)}"
+            : "max context default";
+
+        return $"window = {basePart}..{chunkPart} msgs · {historyCapPart} · {contextPart}";
     }
 
     private static string BuildRebuildSummary(long[] countValues, long sinceUnix, DateTimeOffset now)
@@ -430,6 +640,20 @@ public sealed partial class AgySessionsTabViewModel : ObservableObject, IDisposa
         foreach (var def in ReasonDefinitions)
         {
             RebuildReasons.Add(new AgyRebuildReasonRow
+            {
+                Code = def.Code,
+                Label = def.Label,
+                Count = 0
+            });
+        }
+    }
+
+    private void PopulateEmptyWindowCounters()
+    {
+        WindowCounters.Clear();
+        foreach (var def in WindowCounterDefinitions)
+        {
+            WindowCounters.Add(new AgyRebuildReasonRow
             {
                 Code = def.Code,
                 Label = def.Label,

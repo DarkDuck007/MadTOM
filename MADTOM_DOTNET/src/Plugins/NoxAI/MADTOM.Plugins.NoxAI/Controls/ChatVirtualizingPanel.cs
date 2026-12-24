@@ -610,7 +610,10 @@ public sealed class ChatVirtualizingPanel : VirtualizingPanel
                         foreach (var entry in turn.ChatEntries)
                         {
                             height += 28.0 + (entry.HasHeader ? 18.0 : 0.0) + (entry.HasReactions ? 24.0 : 0.0);
-                            height += EstimateWrappedLines(entry.Body, innerWidth - 20.0, 7.0) * 20.0;
+                            if (entry.HasBody)
+                                height += EstimateWrappedLines(entry.Body, innerWidth - 20.0, 7.0) * 20.0;
+                            if (entry.HasError)
+                                height += 26.0 + EstimateWrappedLines(entry.ErrorText, innerWidth - 20.0, 6.2) * 15.0;
                         }
                     }
                     else if (turn.ShowFallbackText)

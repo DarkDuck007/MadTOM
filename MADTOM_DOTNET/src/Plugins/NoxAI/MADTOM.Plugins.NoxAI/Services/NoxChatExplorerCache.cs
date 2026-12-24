@@ -968,6 +968,11 @@ public sealed class NoxChatExplorerCache
                         Header = e.Header,
                         Body = e.Body,
                         MessageId = e.MessageId,
+                        TargetMessageId = e.TargetMessageId,
+                        ActionKind = string.IsNullOrEmpty(e.ActionKind) ? null : e.ActionKind,
+                        Warning = string.IsNullOrEmpty(e.WarningBadge) ? null : e.WarningBadge,
+                        IsFailed = e.IsFailed,
+                        Error = string.IsNullOrEmpty(e.ErrorText) ? null : e.ErrorText,
                         Reactions = string.IsNullOrEmpty(e.ReactionsText) ? null : e.ReactionsText,
                         Sender = e.Sender,
                         IsBot = e.IsBot,
@@ -1016,6 +1021,7 @@ public sealed class NoxChatExplorerCache
             Id = call.CallId,
             Ts = call.TimestampUnixNano,
             ChatName = call.ChatName,
+            IsAgentMode = call.IsAgentMode,
             Req = strippedReq,
             Resp = call.ResponseJson ?? string.Empty,
             Images = imgDtos,
@@ -1027,6 +1033,7 @@ public sealed class NoxChatExplorerCache
     {
         target.RequestJson = RestoreInlineBlobsLocked(dto.Req ?? string.Empty);
         target.ResponseJson = dto.Resp ?? string.Empty;
+        target.IsAgentMode = dto.IsAgentMode;
         if (string.IsNullOrEmpty(target.ChatName) && !string.IsNullOrEmpty(dto.ChatName))
         {
             target.ChatName = dto.ChatName;
@@ -1085,12 +1092,19 @@ public sealed class NoxChatExplorerCache
                             Header = e.Header ?? string.Empty,
                             Body = e.Body ?? string.Empty,
                             MessageId = e.MessageId,
+                            TargetMessageId = e.TargetMessageId,
+                            ActionKind = e.ActionKind ?? string.Empty,
+                            WarningBadge = e.Warning ?? string.Empty,
                             Sender = e.Sender ?? string.Empty,
                             IsBot = e.IsBot,
                             IsMember = e.IsMember,
                             IsEvent = e.IsEvent,
                             IsBanned = e.IsBanned
                         };
+                        if (e.IsFailed)
+                        {
+                            entry.SetFailed(e.Error);
+                        }
                         if (!string.IsNullOrEmpty(e.Reactions))
                         {
                             entry.SetReactions(e.Reactions);
@@ -1323,6 +1337,7 @@ public sealed class NoxChatExplorerCache
         public string Id { get; set; } = string.Empty;
         public long Ts { get; set; }
         public string? ChatName { get; set; }
+        public bool IsAgentMode { get; set; }
         public string? Req { get; set; }
         public string? Resp { get; set; }
         public List<ImageRefDto>? Images { get; set; }
@@ -1365,6 +1380,11 @@ public sealed class NoxChatExplorerCache
         public string? Header { get; set; }
         public string? Body { get; set; }
         public long? MessageId { get; set; }
+        public long? TargetMessageId { get; set; }
+        public string? ActionKind { get; set; }
+        public string? Warning { get; set; }
+        public bool IsFailed { get; set; }
+        public string? Error { get; set; }
         public string? Reactions { get; set; }
         public string? Sender { get; set; }
         public bool IsBot { get; set; }

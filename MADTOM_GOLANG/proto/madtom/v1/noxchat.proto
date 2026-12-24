@@ -916,7 +916,7 @@ message NoxChatFile {
   string uuid = 1;
   string handle = 2;            // "IMG-...", "VID-...", "DOC-...", "FILE-..."
   string store = 3;             // "image" | "document" | "file"
-  string kind = 4;              // "image" | "animation" | "video" | "pdf" | "pptx" | "docx" | "xlsx" | "csv" | "txt" | "md" | "json" | "other"
+  string kind = 4;              // "image" | "animation" | "video" | "audio" | "pdf" | "pptx" | "docx" | "xlsx" | "csv" | "txt" | "md" | "json" | "other"
   string role = 5;              // "primary" | "companion_pdf" | ""
   int64 chat_id = 6;
   string filename = 7;
@@ -1847,6 +1847,32 @@ message NoxAgySessionSettings {
   int64 max_session_turns = 5;            // 0 = off
   int64 max_context_tokens = 6;
   int64 working_dialogue_turns = 7;
+  int64 history_chunk_size = 8;           // api_window: messages dropped per chunk move
+  int64 history_max_tokens = 9;           // api_window: history token cap
+}
+
+message NoxApiWindowCounters {
+  int64 resets = 1;
+  int64 chunk_drops = 2;
+  int64 budget_drops = 3;
+  int64 edits_shown = 4;
+}
+
+message NoxApiWindow {
+  int64 chat_id = 1;
+  string chat_title = 2;
+  int64 head_msg_id = 3;
+  int64 messages = 4;
+  int64 history_tokens = 5;
+  int64 chunk_drops = 6;
+  int64 budget_drops = 7;
+  int64 resets = 8;
+  int64 edits_shown = 9;
+  double cache_hit = 10;
+  int64 last_prompt_tokens = 11;
+  int64 last_cached_tokens = 12;
+  int64 idle_seconds = 13;
+  int64 calls = 14;
 }
 
 message NoxAgyRebuildCounts {
@@ -1896,6 +1922,8 @@ message NoxAgySessionsResponse {
   double warm_cache_hit = 6;
   repeated NoxAgySession sessions = 7;
   string error = 8;
+  repeated NoxApiWindow windows = 9;
+  NoxApiWindowCounters window_counters = 10;
 }
 
 // ---------------------------------------------------------------- abuse bans
@@ -2174,6 +2202,7 @@ message NoxChannelDraft {
   int64 result_message_id = 10;
   string created_at = 11;
   string updated_at = 12;
+  string files = 13;                // JSON array of attached media items (channel_drafts.files)
 }
 
 message NoxChannelLogEntry {
@@ -2235,13 +2264,13 @@ message NoxChannelSpaceSandbox {
 }
 
 message NoxChannelSpaceQuota {
-  string kind = 1;             // image_ai | image_pillow | document
+  string kind = 1;             // studio
   string window = 2;
   int32 left = 3;
 }
 
 message NoxChannelSpaceJob {
-  string kind = 1;             // image | document
+  string kind = 1;             // pdf | pptx | docx | xlsx | image | animation | video | audio | other
   string job_id = 2;
   int64 requester_user_id = 3;
   string status = 4;

@@ -79,22 +79,22 @@ Organized into two dedicated sub-tabs:
 - **Sticker Pack Analysis**: Triggers manual background Sticker Analyst map-reduce jobs.
 - **Annotation & Reaction Curation**: Inspect, pin/unpin favorite reactions, and edit semantic tag annotations.
 
-### Workspace 5: 🖼 Images (`ChatImagesTabView`)
-Dedicated browser for chat-bound pictures and clips:
-- **Storage Header**: Displays total disk usage against the configured limit (`max_total_bytes`), total image count, and per-chat limits.
-- **Per-Chat Image Explorer**: Chat list displaying per-chat image counts, disk size, and date ranges. Filters the gallery by chat or displays global assets across all chats.
-- **Origin Filter**: Toggle between `generated` (made by Nox) and `telegram` (user-uploaded chat photos).
-- **Thumbnail Grid & Lightbox**: 256px lazy-loaded thumbnails displaying handle (`IMG-xxxxxxxx`), dimensions, file size, created date, and description. Clicking any image opens a 1024px preview lightbox with full prompt details.
-- **Dry-Run Sweeps & Pruning**: 1-click deletion of checked images or age-based sweeps (`/sweepimages`). Prompts with a dry-run confirmation modal showing candidate counts and freed MB before pruning. Protects images currently referenced by active jobs.
+### Workspace 5: 📁 Files (`ChatFilesTabView`)
+Dedicated browser for chat-bound workspace files (images, videos, animations, audio, PDFs, presentations, documents, and text files):
+- **Storage Header**: Displays total disk usage against the configured limit (`max_total_bytes`), total file count, and per-chat limits.
+- **Per-Chat File Explorer**: Chat list displaying per-chat file counts, disk size, and date ranges. Filters the gallery by chat or displays global assets across all chats.
+- **Origin & Type Filters**: Filter by origin (`generated`, `studio`, `telegram`, `job_input`, `transfer`) and media kind (`Images`, `Videos & GIFs`, `Animations`, `Audio`, `PDFs`, `Presentations`, `Documents & Text`).
+- **Thumbnail Grid & Multi-Modal Preview**: 256px lazy-loaded thumbnails displaying handle (`IMG-`, `VID-`, `DOC-`, `FILE-`), dimensions/duration/page counts, file size, created date, and description. Supports image lightboxes, multi-page document/deck stepping, animated clip playback, and text preview.
+- **Dry-Run Sweeps & Pruning**: 1-click deletion of checked files or age-based sweeps. Prompts with a dry-run confirmation modal showing candidate counts and freed MB before pruning. Protects files currently referenced by active jobs.
 
 ### Workspace 6: ⚡ Active Jobs (`ActiveJobsTabView`)
 Monitors in-flight and historical background sub-agent jobs:
-- **Monitored Job Types**: `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `studio` (documents, decks, pictures, clips, audio; runs in the chat's VM and shows job VM CPU usage alongside the chat's shared daily CPU budget).
-- **Job Statuses**: Tracks lifecycle states: `queued`, `running`, `completed`, `failed`, `cancelled`, and `interrupted`.
+- **Monitored Job Types**: `agent` (agent-mode VM sessions via OpenCode, showing task, step progress, and current tool), `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `studio` (documents, decks, pictures, clips, audio; runs in the chat's VM and shows job VM CPU usage alongside the chat's shared daily CPU budget).
+- **Job Statuses**: Tracks lifecycle states: `queued`, `running`, `resumable`, `completed`, `failed`, `cancelled`, `interrupted`, and `expired`.
 - **Operator Controls**: View execution duration, error logs, queued vs. active counters, and retry failed jobs.
 
 ### Workspace 7: 🐞 Debug (`RawLogsApiTabView`)
-Diagnostic logging, API payload interception, chat trace inspection and developer notes from Nox, organized into four sub-tabs:
+Diagnostic logging, API payload interception, chat trace inspection, developer notes, moderation, and channels, organized into six sub-tabs:
 
 #### Sub-Tab 1: 📜 Bot Logs (Virtual Zstd)
 - **Virtual Log View**: Embedded `VirtualLogViewControl` rendering monotonic log sequence numbers directly from zstd-compressed in-memory client cache.
@@ -110,7 +110,7 @@ Diagnostic logging, API payload interception, chat trace inspection and develope
 - **Lightweight Summary Timeline**: Requests summary metadata (IDs, models, timestamps, durations, token counts) while deferring full payload downloads until explicitly inspected.
 - **Debounced Filter**: Responsive 75ms debounced filtering (`ApiFilterScope`) across call IDs, chat names, models, and timestamps.
 - **Detail Panels**:
-  - *CLI / Log-Style Parsed Chat Session*: Separates System Prompt sections (Identity, Voice, Protocols, Pinned Media, Recalled Memories, Hot Scratchpad) from User Messages and Bot Responses.
+  - *CLI / Log-Style Parsed Chat Session*: Separates System Prompt sections (Identity, Voice, Protocols, Pinned Media, Recalled Memories, Hot Scratchpad, Edited Messages) from User Messages, synthetic `[System: ...]` notes, and Bot Responses. Renders both legacy XML action tags and `mcp_only` OpenAI action tool calls (`send_message`, `reply_message`, `react_message`, media/memory/pin actions) as chat bubbles with delivery/failure status, treating plain assistant `content` alongside tool calls as reasoning and suppressing `{"ok": true}` action results while preserving data tool calls. Calls inside an agent-mode VM session display an `AGENT MODE` badge, render `[AGENT MODE…]` prompts as `AGENT TASK` turns, render mid-session interrupts as `NEW MESSAGES (WHILE WORKING)` user turns (keeping chat entries, `[BACKGROUND RESULTS]`, and `[For you: …]` / `[Nobody addressed you…]` notes separated), flag `[Not from the chat: …]` text as untrusted notes, summarize VM tool calls (`bash`, `read`, `edit`, `write`, `glob`, `grep`) with their command/path, and keep `[CHAT EVENT …]` agent-session summaries with their brief lines as single event entries.
   - *Bidirectional (RTL / LTR) Multi-Language Typography*: Automatic base direction (`FlowDirection`) and alignment per message turn based on Unicode BiDi Rule P2/P3, using HarfBuzz cursive shaping for Persian, Arabic, and Hebrew.
   - *Raw JSON Panes*: Raw Request JSON and LLM Response JSON inspectors with copy-to-clipboard actions.
   - *Multimodal Image Gallery*: Attached multimodal thumbnails with MIME types and dimension badges.
@@ -120,7 +120,7 @@ Diagnostic logging, API payload interception, chat trace inspection and develope
 - **Chronological Message Timeline**. Chats open at the newest end. Scroll upward to load older trace pages. API payloads and captured images load as their cards enter the viewport.
 - **SQLite Message History**. Scrolling past the oldest retained API call loads saved messages, including archived ones. A divider and SQLite badges identify those rows. Chats with no retained API calls open directly on saved messages. Current NoxChat and probe builds support newest-first paging.
 - **Image Preview**. Select a captured image in Raw API or Chats to open the resizable preview. Use the mouse wheel or the zoom controls to magnify it.
-- **Execution Trace Inspection**: Inspect exact API calls, RAG queries, tool invocations, and action dispatches triggered by each specific message turn.
+- **Execution Trace Inspection**: Inspect exact API calls, RAG queries, tool invocations (formatting `vm:*` agent-mode tool events as `VM · <tool>`), and action dispatches triggered by each specific message turn.
 - **Prompt Evolution**: Compares initial bootstrap system prompts with turn-by-turn step-revised prompt snapshots.
 - **Authoritative Specification**: For complete protobuf schema, trace context propagation, and WAL recovery specifications, refer to [Chats Backend Specification](chats-backend-proposal.md).
 
@@ -129,6 +129,11 @@ Diagnostic logging, API payload interception, chat trace inspection and develope
 - Status filter (open / received / closed / all) with counts; the sub-tab header shows the open count. Mark received, close, reopen, delete.
 - **Reply**: *Add to its next turn* stores the reply for Nox's next turn in that chat; *Wake Nox in that chat now* starts a turn immediately. Each reply shows whether Nox has seen it. Studio notes (chat 0) take next-turn replies only.
 - Polls every 60 s while the sub-tab is visible.
+
+### LLM Sessions (`AgySessionsTabView`)
+Monitors per-chat context history state across all three NoxChat history modes (`agy`, `api_session`, and `api_window`):
+- **`agy` / `api_session`**: Displays rebuild counts by reason, warm/bootstrap input token breakdown, growth/idle/turn-limit settings, and active per-chat sessions.
+- **`api_window`**: Displays rolling window event counters (`resets`, `chunk_drops`, `budget_drops`, `edits_shown`), prompt cache hit totals, window chunk/token-cap settings, and per-chat window rows (head message ID, message count, history tokens, cache hit, last call, drops/resets, edits, calls, idle time).
 
 ---
 

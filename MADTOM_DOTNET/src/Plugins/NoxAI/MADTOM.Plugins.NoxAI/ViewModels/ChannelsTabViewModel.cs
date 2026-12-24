@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -155,6 +156,9 @@ public sealed class ChannelDraftRow
     public long ResultMessageId { get; init; }
     public string CreatedAt { get; init; } = string.Empty;
     public string UpdatedAt { get; init; } = string.Empty;
+    public string FilesJson { get; init; } = string.Empty;
+    public string FilesSummary { get; init; } = string.Empty;
+    public bool HasFiles => !string.IsNullOrEmpty(FilesSummary);
 
     public string Header =>
         $"#{Id} {Kind}"
@@ -165,6 +169,7 @@ public sealed class ChannelDraftRow
     {
         if (p == null) return new ChannelDraftRow();
 
+        string filesJson = p.Files ?? string.Empty;
         return new ChannelDraftRow
         {
             Id = p.Id,
@@ -178,8 +183,53 @@ public sealed class ChannelDraftRow
             Status = p.Status ?? string.Empty,
             ResultMessageId = p.ResultMessageId,
             CreatedAt = p.CreatedAt ?? string.Empty,
-            UpdatedAt = p.UpdatedAt ?? string.Empty
+            UpdatedAt = p.UpdatedAt ?? string.Empty,
+            FilesJson = filesJson,
+            FilesSummary = FormatFilesSummary(filesJson)
         };
+    }
+
+    internal static string FormatFilesSummary(string? filesJson)
+    {
+        if (string.IsNullOrWhiteSpace(filesJson)) return string.Empty;
+        try
+        {
+            using var doc = JsonDocument.Parse(filesJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+                return string.Empty;
+
+            var labels = new List<string>();
+            int count = 0;
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                count++;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string handle = item.TryGetProperty("handle", out var h) && h.ValueKind == JsonValueKind.String
+                    ? (h.GetString() ?? string.Empty).Trim() : string.Empty;
+                string filename = item.TryGetProperty("filename", out var f) && f.ValueKind == JsonValueKind.String
+                    ? (f.GetString() ?? string.Empty).Trim() : string.Empty;
+                string kind = item.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String
+                    ? (k.GetString() ?? string.Empty).Trim() : string.Empty;
+
+                string label = !string.IsNullOrEmpty(handle) ? handle
+                    : !string.IsNullOrEmpty(filename) ? filename
+                    : kind;
+                if (!string.IsNullOrEmpty(label))
+                {
+                    labels.Add(!string.IsNullOrEmpty(kind) && !string.Equals(label, kind, StringComparison.OrdinalIgnoreCase)
+                        ? $"{label} ({kind})"
+                        : label);
+                }
+            }
+
+            if (count == 0) return string.Empty;
+            string prefix = $"📎 {count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "file" : "files")}";
+            return labels.Count > 0 ? $"{prefix}: {string.Join(", ", labels)}" : prefix;
+        }
+        catch
+        {
+            return string.Empty;
+        }
     }
 }
 

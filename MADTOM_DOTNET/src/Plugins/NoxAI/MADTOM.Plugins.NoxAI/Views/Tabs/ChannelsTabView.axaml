@@ -371,6 +371,13 @@
                                                     </Button>
                                                 </Grid>
 
+                                                <SelectableTextBlock Text="{Binding FilesSummary}"
+                                                                     IsVisible="{Binding HasFiles}"
+                                                                     FontSize="10"
+                                                                     FontFamily="{StaticResource MonoFontFamily}"
+                                                                     Foreground="{DynamicResource AccentTextBrush}"
+                                                                     TextWrapping="Wrap"/>
+
                                                 <SelectableTextBlock Text="{Binding Text}"
                                                                      FontSize="11"
                                                                      TextWrapping="Wrap"

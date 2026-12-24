@@ -110,8 +110,11 @@ func New(cfg *config.Effective, opts Options) (*Manager, error) {
 	if err := manager.limits.load(filepath.Join(cfg.Host.StateDir, "limits.json")); err != nil {
 		log.Printf("nox-sandbox: load chat limits: %v", err)
 	}
-	if setter, ok := opts.Backend.(interface{ SetTTSHandler(vmm.TTSHandler) }); ok {
+	if setter, ok := opts.Backend.(interface{ SetTTSHandler(vmm.GuestHandler) }); ok {
 		setter.SetTTSHandler(manager.HandleTTSConn)
+	}
+	if setter, ok := opts.Backend.(interface{ SetNoxChatHandler(vmm.GuestHandler) }); ok {
+		setter.SetNoxChatHandler(manager.HandleNoxChatConn)
 	}
 	return manager, nil
 }
@@ -247,6 +250,7 @@ func (manager *Manager) spec(role vmm.Role, id int64, version string, cfg config
 		spec.MemMB, spec.VCPUs, spec.CPUQuotaPercent = cfg.ChatVM.MemMB, cfg.ChatVM.VCPUs, cfg.ChatVM.CPUQuotaPercent
 		spec.DataDisk = manager.volume(id)
 		spec.EnableTTS = cfg.TTS.Enabled && manager.host.TTSSocketPath != ""
+		spec.EnableNoxChat = manager.host.NoxChatSocketPath != ""
 	case vmm.RoleTemp, vmm.RoleInspector:
 		spec.MemMB, spec.VCPUs, spec.CPUQuotaPercent, spec.TmpMB = cfg.TempVM.MemMB, cfg.TempVM.VCPUs, cfg.TempVM.CPUQuotaPercent, cfg.TempVM.TmpDiskMB
 		if role == vmm.RoleInspector {
@@ -594,7 +598,12 @@ func (manager *Manager) sweep(ctx context.Context) {
 		if item.slot == nil {
 			continue
 		}
-		expired := !now.Before(item.born.Add(time.Duration(cfg.MaxSessionLifetimeMinutes) * time.Minute))
+		// Past its lifetime a VM stops when idle; running work gets the longest allowed command time to finish.
+		lifetime := item.born.Add(time.Duration(cfg.MaxSessionLifetimeMinutes) * time.Minute)
+		if !item.idle() {
+			lifetime = lifetime.Add(time.Duration(cfg.BackgroundTimeoutMaxSeconds) * time.Second)
+		}
+		expired := !now.Before(lifetime)
 		if (item.state == "warm" || item.state == "busy") && (expired || dead(item.slot)) {
 			slot := item.slot
 			manager.setState(item, "stopping")

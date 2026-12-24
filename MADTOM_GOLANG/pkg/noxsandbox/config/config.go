@@ -43,6 +43,9 @@ type Host struct {
 	AgentVsockPort    uint32   `yaml:"agent_vsock_port"`
 	TTSSocketPath     string   `yaml:"tts_socket_path,omitempty"`
 	TTSVsockPort      uint32   `yaml:"tts_vsock_port,omitempty"`
+	// NoxChat's agent-mode socket, reachable from chat VMs on NoxChatVsockPort (empty = off).
+	NoxChatSocketPath string   `yaml:"noxchat_socket_path,omitempty"`
+	NoxChatVsockPort  uint32   `yaml:"noxchat_vsock_port,omitempty"`
 	Ceilings          Ceilings `yaml:"ceilings"`
 }
 
@@ -51,6 +54,7 @@ const (
 	DefaultJailUIDCount    = 64
 	DefaultVMMemOverheadMB = 192
 	DefaultTTSVsockPort    = 53
+	DefaultNoxChatPort     = 54
 )
 
 type ChatVM struct {
@@ -224,6 +228,17 @@ func Load(hostPath string) (*Effective, error) {
 		}
 		if host.TTSVsockPort == 0 {
 			host.TTSVsockPort = DefaultTTSVsockPort
+		}
+	}
+	if path := host.NoxChatSocketPath; path != "" {
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
+			return nil, fmt.Errorf("noxchat_socket_path must be absolute, canonical, and non-root: %q", path)
+		}
+		if host.NoxChatVsockPort == 0 {
+			host.NoxChatVsockPort = DefaultNoxChatPort
+		}
+		if host.NoxChatVsockPort == host.AgentVsockPort || host.TTSSocketPath != "" && host.NoxChatVsockPort == host.TTSVsockPort {
+			return nil, fmt.Errorf("noxchat_vsock_port %d is already in use", host.NoxChatVsockPort)
 		}
 	}
 	ceil := host.Ceilings

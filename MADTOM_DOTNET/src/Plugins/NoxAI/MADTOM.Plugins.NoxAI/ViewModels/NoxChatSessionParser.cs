@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
@@ -29,6 +31,10 @@ public sealed class ParsedToolCallModel
 {
     public string Name { get; init; } = string.Empty;
     public string Arguments { get; init; } = string.Empty;
+
+    private string? _summary;
+    public string Summary => _summary ??= NoxChatSessionParser.SummarizeToolCall(Name, Arguments);
+    public bool HasSummary => !string.IsNullOrEmpty(Summary);
 }
 
 public sealed class ParsedReactionChipModel
@@ -48,6 +54,14 @@ public sealed partial class ParsedChatEntryModel : ObservableObject
     public string Header { get; init; } = string.Empty;
     public string Body { get; init; } = string.Empty;
     public long? MessageId { get; init; }
+    public long? TargetMessageId { get; init; }
+    public string ActionKind { get; init; } = string.Empty;
+    public string WarningBadge { get; init; } = string.Empty;
+    public bool HasWarning => !string.IsNullOrEmpty(WarningBadge);
+    public bool HasBody => !string.IsNullOrEmpty(Body);
+    public bool IsFailed { get; private set; }
+    public string ErrorText { get; private set; } = string.Empty;
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
     public string ReactionsText { get; private set; } = string.Empty;
     public ObservableCollection<ParsedReactionChipModel> Reactions { get; } = new();
     public bool HasReactions => Reactions.Count > 0;
@@ -56,7 +70,14 @@ public sealed partial class ParsedChatEntryModel : ObservableObject
     {
         get
         {
-            string baseText = string.IsNullOrEmpty(Header) ? Body : $"{Header} {Body}";
+            string baseText = string.IsNullOrEmpty(Header) ? Body
+                : string.IsNullOrEmpty(Body) ? Header
+                : $"{Header} {Body}";
+            if (IsFailed)
+            {
+                string err = string.IsNullOrWhiteSpace(ErrorText) ? "Failed" : $"Failed: {ErrorText}";
+                baseText = string.IsNullOrEmpty(baseText) ? $"[{err}]" : $"{baseText} [{err}]";
+            }
             return HasReactions ? $"{baseText} [Reactions: {ReactionsText}]" : baseText;
         }
     }
@@ -66,6 +87,28 @@ public sealed partial class ParsedChatEntryModel : ObservableObject
     public bool IsMember { get; init; }
     public bool IsEvent { get; init; }
     public bool IsBanned { get; init; }  // NoxChat tags globally banned senders " [banned]"
+
+    public void SetFailed(string? errorText)
+    {
+        string normalized = (errorText ?? string.Empty).Trim();
+        if (IsFailed && string.Equals(ErrorText, normalized, StringComparison.Ordinal))
+            return;
+        IsFailed = true;
+        ErrorText = normalized;
+        OnPropertyChanged(nameof(IsFailed));
+        OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(FullText));
+        OnPropertyChanged(nameof(CardBackgroundHex));
+        OnPropertyChanged(nameof(BorderBrushHex));
+        OnPropertyChanged(nameof(HeaderForegroundHex));
+        OnPropertyChanged(nameof(TextForegroundHex));
+        OnPropertyChanged(nameof(BadgeBackgroundHex));
+        OnPropertyChanged(nameof(BadgeForegroundHex));
+        OnPropertyChanged(nameof(BadgeText));
+        OnPropertyChanged(nameof(BadgeIcon));
+        OnPropertyChanged(nameof(HasBadge));
+    }
 
     public void SetReactions(string? reactionsText)
     {
@@ -94,15 +137,16 @@ public sealed partial class ParsedChatEntryModel : ObservableObject
 
     public bool HasHeader => !string.IsNullOrWhiteSpace(Header);
 
-    // Dynamic color coding: Bot messages have distinct emerald/mint styling, distinct from user messages
-    public string CardBackgroundHex => IsEvent ? "#2A1F0A" : (IsBot ? "#0D281E" : "#10192A");
-    public string BorderBrushHex => IsEvent ? "#D97706" : (IsBot ? "#059669" : "#1E293B");
-    public string HeaderForegroundHex => IsEvent ? "#FBBF24" : (IsBot ? "#34D399" : "#38BDF8");
-    public string TextForegroundHex => IsEvent ? "#FEF3C7" : (IsBot ? "#ECFDF5" : "#E2E8F0");
-    public string BadgeBackgroundHex => IsEvent ? "#78350F" : (IsBot ? "#064E3B" : "#0C4A6E");
-    public string BadgeForegroundHex => IsEvent ? "#FCD34D" : (IsBot ? "#6EE7B7" : "#7DD3FC");
-    public string BadgeText => IsEvent ? "EVENT" : (IsBot ? "BOT" : (IsBanned ? "BANNED" : (IsMember ? "MEMBER" : "USER")));
-    public bool HasBadge => IsEvent || IsBot || IsBanned || IsMember;
+    // Dynamic color coding: Failed actions are red, Bot messages are emerald/mint, distinct from user messages
+    public string CardBackgroundHex => IsFailed ? "#2B1215" : (IsEvent ? "#2A1F0A" : (IsBot ? "#0D281E" : "#10192A"));
+    public string BorderBrushHex => IsFailed ? "#DC2626" : (IsEvent ? "#D97706" : (IsBot ? "#059669" : "#1E293B"));
+    public string HeaderForegroundHex => IsFailed ? "#FCA5A5" : (IsEvent ? "#FBBF24" : (IsBot ? "#34D399" : "#38BDF8"));
+    public string TextForegroundHex => IsFailed ? "#FECACA" : (IsEvent ? "#FEF3C7" : (IsBot ? "#ECFDF5" : "#E2E8F0"));
+    public string BadgeBackgroundHex => IsFailed ? "#7F1D1D" : (IsEvent ? "#78350F" : (IsBot ? "#064E3B" : "#0C4A6E"));
+    public string BadgeForegroundHex => IsFailed ? "#FCA5A5" : (IsEvent ? "#FCD34D" : (IsBot ? "#6EE7B7" : "#7DD3FC"));
+    public string BadgeText => IsFailed ? "FAILED" : (IsEvent ? "EVENT" : (IsBot ? "BOT" : (IsBanned ? "BANNED" : (IsMember ? "MEMBER" : "USER"))));
+    public string BadgeIcon => IsFailed ? "⚠" : (IsEvent ? "📌" : "🤖");
+    public bool HasBadge => IsFailed || IsEvent || IsBot || IsBanned || IsMember;
 }
 
 public sealed partial class ParsedTurnItemModel : ObservableObject
@@ -230,7 +274,7 @@ public static class NoxChatSessionParser
     }
 
     private static readonly Regex IsRtlPrefixRegex = new(
-        @"^(?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:(?:EDIT\s+)?#\d+\s+)?[^\r\n]+?(?:\s+\[member\])?(?:\s+->\s+#\d+)?\]:\s*",
+        @"^(?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:(?:EDIT\s+)?#\d+\s+)?[^\r\n]+?(?:\s+\[(?:member|banned|warned\s+\d+/\d+|rule\s+warnings\s+\d+)\])*(?:\s+->\s+#\d+)?\]:\s*",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex IsRtlColonPrefixRegex = new(
@@ -247,11 +291,15 @@ public static class NoxChatSessionParser
 
     private static readonly Regex ThoughtRegex = new(@"<thought>(.*?)</thought>", RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex BotActionTagRegex = new(
-        @"<(?<tag>reply|msg|react|sticker|gif|image|document|remember|forget|hot|caption)\b(?<attrs>[^>]*)>(?<body>.*?)</\k<tag>>",
+        @"<(?<tag>reply|msg|react|sticker|gif|image|document|doc|remember|forget|hot|caption|save_gif|pin|unpin)\b(?<attrs>[^>]*?)(?:\s*/>|>(?<body>.*?)</\k<tag>>)",
         RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex TagToAttrRegex = new(
+        @"\bto\s*=\s*[""']?(?<id>\d+)[""']?",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex SectionHeaderRegex = new(
-        @"(?m)^(?:YOUR IDENTITY:|IDENTITY & ROLE:|YOUR VOICE & STYLE:|YOUR BACKGROUND & PERSPECTIVES:|CONVERSATION GUIDELINES:|TOOL USE PROTOCOL:|COMMUNICATION PROTOCOL:|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|CURRENT CHAT CONTEXT:|STATEFUL SESSION PROTOCOL:|TELEGRAM GUEST MODE ACTIVE:|Current Time:|(?:\A|(?<=\r?\n[ \t]*\r?\n))(?:[A-Z][A-Z0-9 _\-'&/]{2,48}(?:\s*\([^)\r\n]*\))?:|#{1,3}\s+[^\r\n]+))",
+        @"(?m)^(?:YOUR IDENTITY:|IDENTITY & ROLE:|YOUR VOICE & STYLE:|YOUR BACKGROUND & PERSPECTIVES:|CONVERSATION GUIDELINES:|TOOL USE PROTOCOL:|COMMUNICATION PROTOCOL:|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|EDITED MESSAGES[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|CURRENT CHAT CONTEXT:|STATEFUL SESSION PROTOCOL:|TELEGRAM GUEST MODE ACTIVE:|Current Time:|(?:\A|(?<=\r?\n[ \t]*\r?\n))(?:[A-Z][A-Z0-9 _\-'&/]{2,48}(?:\s*\([^)\r\n]*\))?:|#{1,3}\s+[^\r\n]+))",
         RegexOptions.Compiled);
 
     private static readonly Regex GroupChatRegex = new(
@@ -270,12 +318,20 @@ public static class NoxChatSessionParser
         @"Type:\s*1-on-1\s+Private\s+Chat\s*\(\s*Direct\s+Message\s+with\s+([^)\r\n]+)\s*\)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex ContextChannelChatRegex = new(
+        @"Type:\s*Telegram\s+Channel\s*\(\s*['""]?([^'"")\r\n]+)['""]?\s*\)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static readonly Regex ExplicitChatRegex = new(
         @"(?:^|[\r\n])Chat:\s*['""]?([^'""\r\n]+)['""]?",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex SenderLineRegex = new(
-        @"\[(?:EDIT\s+)?#(?<mid>\d+)\s+(?<sender>[^\r\n]+?)(?<member>\s+\[member\])?(?<banned>\s+\[banned\])?(?:\s+->\s+#\d+)?\]:",
+        @"\[(?:EDIT\s+)?#(?<mid>\d+)\s+(?<sender>[^\r\n]+?)(?<tags>(?:\s+\[(?:member|banned|warned\s+\d+/\d+|rule\s+warnings\s+\d+)\])*)(?:\s+->\s+#\d+)?\]:",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex SenderTagTokenRegex = new(
+        @"\[(?<tok>member|banned|warned\s+\d+/\d+|rule\s+warnings\s+\d+)\]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex TrailingReactionsRegex = new(
@@ -291,7 +347,7 @@ public static class NoxChatSessionParser
         RegexOptions.Compiled);
 
     private static readonly Regex ChatEntryHeaderRegex = new(
-        @"(?m)^(?:((?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:EDIT\s+)?#\d+\s+[^\r\n]+?(?:\s+\[member\])?(?:\s+->\s+#\d+)?\]:|\[CHAT EVENT[^\]\r\n]*\]|\[CONTEXT DIFF\]|\[NEW MESSAGES\]|\[Your previous reply was assigned message ID\(s\):[^\]]*\]|\[Ambient Check:[^\]]*\]|\[Respond to this merged batch of message IDs:[^\]]*\]|\[Replied-to message[^\]]*\]:?|\[Quoted section from replied message\]:?|\[Attached [^\]]+\]|===\s*ARCHIVED CONVERSATION HISTORY\s*===|===\s*LIVE CONTEXT & RECALLED KNOWLEDGE\s*===|===\s*RECENT MESSAGES & CURRENT TURN\s*===|===\s*GUEST SESSION HISTORY\s*===|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|\[Current request[^\]]*\]:|\[Incoming[^\]]*\]:|(?:Group|Private)?\s*Chat:\s*['""][^'""\r\n]+['""])[ \t]*)",
+        @"(?m)^(?:((?:\[\d{4}[/-]\d{2}[/-]\d{2}\s+\d{2}:\d{2}:\d{2}(?:\s*(?:UTC|GMT|Z|[+-]\d{2}:?\d{2}))?\]\s*)?\[(?:EDIT\s+)?#\d+\s+[^\r\n]+?(?:\s+\[(?:member|banned|warned\s+\d+/\d+|rule\s+warnings\s+\d+)\])*(?:\s+->\s+#\d+)?\]:|\[CHAT EVENT[^\]\r\n]*\]|\[CHAT:\s*new messages while you work\]|\[BACKGROUND RESULTS\]|\[For you:[^\]\r\n]*\]|\[Nobody addressed you\.[^\]\r\n]*\]|\[CONTEXT DIFF\]|\[NEW MESSAGES\]|\[Your previous reply was assigned message ID\(s\):[^\]]*\]|\[Ambient Check:[^\]]*\]|\[Respond to this merged batch of message IDs:[^\]]*\]|\[Replied-to message[^\]]*\]:?|\[Quoted section[^\]]*\]:?|\[Attached [^\]]+\]|===\s*ARCHIVED CONVERSATION HISTORY\s*===|===\s*CONVERSATION HISTORY\s*===|===\s*LIVE CONTEXT & RECALLED KNOWLEDGE\s*===|===\s*LIVE CONTEXT\s*===|===\s*RECENT MESSAGES & CURRENT TURN\s*===|===\s*THIS TURN\s*===|===\s*GUEST SESSION HISTORY\s*===|PINNED FAVORITE STICKERS:|PINNED FAVORITE GIFS:|RELEVANT MEDIA CANDIDATES:|RELEVANT STICKERS:|RELEVANT GIFS:|PARTICIPANTS' STICKER PREFERENCES:|PARTICIPANTS' PROFILES:|USER PROFILES:|PARTICIPANTS' USER PROFILES:|CALLER PROFILE:|RELEVANT RECALLED MEMORIES:|HOT CONVERSATION MEMORY:|BACKGROUND TASK RESULTS:|ACTIVE BACKGROUND JOBS[^\r\n]*:|ACTIVE PREPROCESSORS & CRONS[^\r\n]*:|MESSAGE REACTIONS[^\r\n]*:|EDITED MESSAGES[^\r\n]*:|TIPS FOR THIS MOMENT[^\r\n]*:|STUDIO QUESTIONS WAITING FOR YOUR ANSWER[^\r\n]*:|SANDBOX DISK[^\r\n]*:|Your VM /data[^\r\n]*:|\[Current request[^\]]*\]:?|\[Incoming[^\]]*\]:|(?:Group|Private)?\s*Chat:\s*['""][^'""\r\n]+['""])[ \t]*)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static string NormalizeEscapedNewlines(string text)
@@ -384,6 +440,13 @@ public static class NoxChatSessionParser
             if (!string.IsNullOrEmpty(title)) return title;
         }
 
+        var mCtxChan = ContextChannelChatRegex.Match(snippet);
+        if (mCtxChan.Success)
+        {
+            string title = CleanExtractedChatTitle(mCtxChan.Groups[1].Value);
+            if (!string.IsNullOrEmpty(title)) return title;
+        }
+
         // 4. Check for Chat: 'Title'
         var mChat = ExplicitChatRegex.Match(snippet);
         if (mChat.Success)
@@ -416,6 +479,8 @@ public static class NoxChatSessionParser
 
         var availableImages = new List<RawApiCallImageItem>(callItem.Images);
         bool requestParsed = false;
+        bool seenAgentModeCall = false;
+        bool isAgentMode = false;
         string? botPersonaName = null;
 
         // 1. Parse Request JSON (messages array or prompt)
@@ -440,6 +505,8 @@ public static class NoxChatSessionParser
                 {
                     requestParsed = true;
                     var (sentFrom, toolStep) = AgySentSlice(root, messagesArray);
+                    Dictionary<string, ParsedChatEntryModel>? actionEntriesById = null;
+                    HashSet<string>? skippedActionIds = null;
                     int index = -1;
                     foreach (var m in messagesArray.EnumerateArray())
                     {
@@ -492,7 +559,29 @@ public static class NoxChatSessionParser
                         }
 
                         // Already sent in an earlier step of this turn: the bridge does not send it again.
-                        if (index < sentFrom) continue;
+                        if (index < sentFrom)
+                        {
+                            if (role == "assistant" &&
+                                m.TryGetProperty("tool_calls", out var skippedTools) &&
+                                skippedTools.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var tool in skippedTools.EnumerateArray())
+                                {
+                                    if (TryExtractToolCall(tool, out string id, out string name, out _, out _))
+                                    {
+                                        if (string.Equals(name, "agent_mode", StringComparison.Ordinal))
+                                        {
+                                            seenAgentModeCall = true;
+                                        }
+                                        if (!string.IsNullOrEmpty(id) && IsActionToolName(name))
+                                        {
+                                            (skippedActionIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(id);
+                                        }
+                                    }
+                                }
+                            }
+                            continue;
+                        }
 
                         if (role is "system" or "developer")
                         {
@@ -517,29 +606,119 @@ public static class NoxChatSessionParser
                         }
                         else if (role == "user")
                         {
-                            var userTurn = new ParsedTurnItemModel
+                            if (IsUntrustedVmText(textContent))
                             {
-                                Role = "user",
-                                HeaderTitle = "USER MESSAGE",
-                                TimestampText = callItem.TimestampText,
-                                HeaderBadgeBackground = "#082F49",
-                                HeaderBadgeForeground = "#38BDF8",
-                                BorderBrushHex = "#0284C7",
-                                Text = textContent
-                            };
-
-                            var chatEntries = ParseChatEntries(textContent, botPersonaName);
-                            foreach (var e in chatEntries)
-                            {
-                                userTurn.ChatEntries.Add(e);
+                                turns.Add(new ParsedTurnItemModel
+                                {
+                                    Role = "note",
+                                    HeaderTitle = "UNTRUSTED NOTE (NOT FROM CHAT)",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#7F1D1D",
+                                    HeaderBadgeForeground = "#FCA5A5",
+                                    BorderBrushHex = "#DC2626",
+                                    Text = textContent
+                                });
                             }
+                            else if (IsSyntheticSystemNote(textContent))
+                            {
+                                turns.Add(new ParsedTurnItemModel
+                                {
+                                    Role = "note",
+                                    HeaderTitle = "SYSTEM NOTE",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#1E293B",
+                                    HeaderBadgeForeground = "#CBD5E1",
+                                    BorderBrushHex = "#475569",
+                                    Text = textContent
+                                });
+                            }
+                            else if (IsAgentModeTaskPrompt(textContent))
+                            {
+                                isAgentMode = true;
+                                turns.Add(new ParsedTurnItemModel
+                                {
+                                    Role = "agent_task",
+                                    HeaderTitle = "AGENT TASK",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#134E4A",
+                                    HeaderBadgeForeground = "#2DD4BF",
+                                    BorderBrushHex = "#14B8A6",
+                                    Text = textContent
+                                });
+                            }
+                            else if (IsAgentInterruptPrompt(textContent))
+                            {
+                                var interruptTurn = new ParsedTurnItemModel
+                                {
+                                    Role = "user",
+                                    HeaderTitle = "NEW MESSAGES (WHILE WORKING)",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#082F49",
+                                    HeaderBadgeForeground = "#38BDF8",
+                                    BorderBrushHex = "#0284C7",
+                                    Text = textContent
+                                };
 
-                            turns.Add(userTurn);
+                                var chatEntries = ParseChatEntries(textContent, botPersonaName);
+                                foreach (var e in chatEntries)
+                                {
+                                    interruptTurn.ChatEntries.Add(e);
+                                }
+
+                                turns.Add(interruptTurn);
+                            }
+                            else
+                            {
+                                var userTurn = new ParsedTurnItemModel
+                                {
+                                    Role = "user",
+                                    HeaderTitle = "USER MESSAGE",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#082F49",
+                                    HeaderBadgeForeground = "#38BDF8",
+                                    BorderBrushHex = "#0284C7",
+                                    Text = textContent
+                                };
+
+                                var chatEntries = ParseChatEntries(textContent, botPersonaName);
+                                foreach (var e in chatEntries)
+                                {
+                                    userTurn.ChatEntries.Add(e);
+                                }
+
+                                turns.Add(userTurn);
+                            }
                         }
                         else if (role is "tool" or "function")
                         {
                             string name = m.TryGetProperty("name", out var toolName) ? toolName.GetString() ?? "" : "";
                             string id = m.TryGetProperty("tool_call_id", out var toolId) ? toolId.GetString() ?? "" : "";
+
+                            if (seenAgentModeCall && IsAgentModeRulesResult(textContent))
+                            {
+                                isAgentMode = true;
+                            }
+
+                            if (actionEntriesById != null && !string.IsNullOrEmpty(id) &&
+                                actionEntriesById.TryGetValue(id, out var matchedAction))
+                            {
+                                if (TryParseActionToolResult(textContent, out bool isError, out string? errorText))
+                                {
+                                    if (isError)
+                                    {
+                                        matchedAction.SetFailed(errorText);
+                                    }
+                                    continue;
+                                }
+                            }
+                            else if (skippedActionIds != null && !string.IsNullOrEmpty(id) &&
+                                     skippedActionIds.Contains(id) &&
+                                     TryParseActionToolResult(textContent, out bool skippedError, out _) &&
+                                     !skippedError)
+                            {
+                                continue;
+                            }
+
                             turns.Add(new ParsedTurnItemModel
                             {
                                 Role = "tool",
@@ -553,36 +732,45 @@ public static class NoxChatSessionParser
                         }
                         else if (role == "assistant")
                         {
-                            var (botContent, thought) = ExtractThoughts(textContent);
+                            bool hasToolCalls = m.TryGetProperty("tool_calls", out var historyTools) &&
+                                                historyTools.ValueKind == JsonValueKind.Array &&
+                                                historyTools.GetArrayLength() > 0;
 
-                            var asstTurn = new ParsedTurnItemModel
+                            if (!hasToolCalls)
                             {
-                                Role = "bot",
-                                HeaderTitle = "BOT (HISTORY)",
-                                TimestampText = callItem.TimestampText,
-                                HeaderBadgeBackground = "#064E3B",
-                                HeaderBadgeForeground = "#34D399",
-                                BorderBrushHex = "#059669",
-                                Text = botContent,
-                                ThoughtText = thought
-                            };
-                            foreach (var botEntry in ParseBotResponseEntries(botContent))
-                            {
-                                asstTurn.ChatEntries.Add(botEntry);
-                            }
-                            if (m.TryGetProperty("tool_calls", out var historyTools) && historyTools.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var tool in historyTools.EnumerateArray())
+                                var (botContent, thought) = ExtractThoughts(textContent);
+                                var asstTurn = new ParsedTurnItemModel
                                 {
-                                    if (!tool.TryGetProperty("function", out var function)) continue;
-                                    asstTurn.ToolCalls.Add(new ParsedToolCallModel
-                                    {
-                                        Name = function.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
-                                        Arguments = function.TryGetProperty("arguments", out var args) ? args.ToString() : ""
-                                    });
+                                    Role = "bot",
+                                    HeaderTitle = "BOT (HISTORY)",
+                                    TimestampText = callItem.TimestampText,
+                                    HeaderBadgeBackground = "#064E3B",
+                                    HeaderBadgeForeground = "#34D399",
+                                    BorderBrushHex = "#059669",
+                                    Text = botContent,
+                                    ThoughtText = thought
+                                };
+                                foreach (var botEntry in ParseBotResponseEntries(botContent))
+                                {
+                                    asstTurn.ChatEntries.Add(botEntry);
                                 }
+                                turns.Add(asstTurn);
                             }
-                            turns.Add(asstTurn);
+                            else
+                            {
+                                var asstTurn = BuildAssistantTurnWithToolCalls(
+                                    headerTitle: "BOT (HISTORY)",
+                                    timestampText: callItem.TimestampText,
+                                    borderBrushHex: "#059669",
+                                    rawContent: textContent,
+                                    toolCallsArray: historyTools,
+                                    actionEntriesById: ref actionEntriesById);
+                                if (asstTurn.ToolCalls.Any(tc => string.Equals(tc.Name, "agent_mode", StringComparison.Ordinal)))
+                                {
+                                    seenAgentModeCall = true;
+                                }
+                                turns.Add(asstTurn);
+                            }
                         }
                         if (turns.Count > firstTurn)
                             foreach (var image in inlineImages) turns[^1].MediaAttachments.Add(image);
@@ -616,74 +804,73 @@ public static class NoxChatSessionParser
                 responseParsed = true;
                 var respRoot = respDoc.RootElement;
                 string botReply = string.Empty;
-                string? botThought = null;
-                var toolCalls = new List<ParsedToolCallModel>();
+                JsonElement responseToolCalls = default;
+                bool hasResponseToolCalls = false;
 
                 if (respRoot.TryGetProperty("content", out var cVal))
                 {
-                    botReply = cVal.GetString() ?? string.Empty;
+                    if (cVal.ValueKind == JsonValueKind.String)
+                        botReply = cVal.GetString() ?? string.Empty;
                 }
                 else if (respRoot.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
                 {
                     var firstChoice = choices[0];
-                    if (firstChoice.TryGetProperty("message", out var msgObj))
+                    if (firstChoice.TryGetProperty("message", out var msgObj) && msgObj.ValueKind == JsonValueKind.Object)
                     {
-                        if (msgObj.TryGetProperty("content", out var c2))
+                        if (msgObj.TryGetProperty("content", out var c2) && c2.ValueKind == JsonValueKind.String)
                         {
                             botReply = c2.GetString() ?? string.Empty;
                         }
-                        if (msgObj.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array)
+                        if (msgObj.TryGetProperty("tool_calls", out var tc) && tc.ValueKind == JsonValueKind.Array && tc.GetArrayLength() > 0)
                         {
-                            foreach (var item in tc.EnumerateArray())
-                            {
-                                string name = "function";
-                                string args = "";
-                                if (item.TryGetProperty("function", out var f))
-                                {
-                                    if (f.TryGetProperty("name", out var n)) name = n.GetString() ?? "function";
-                                    if (f.TryGetProperty("arguments", out var a)) args = a.GetString() ?? "";
-                                }
-                                toolCalls.Add(new ParsedToolCallModel { Name = name, Arguments = args });
-                            }
+                            responseToolCalls = tc;
+                            hasResponseToolCalls = true;
                         }
                     }
                 }
 
-                if (respRoot.TryGetProperty("tool_calls", out var directTc) && directTc.ValueKind == JsonValueKind.Array)
+                if (!hasResponseToolCalls &&
+                    respRoot.TryGetProperty("tool_calls", out var directTc) &&
+                    directTc.ValueKind == JsonValueKind.Array &&
+                    directTc.GetArrayLength() > 0)
                 {
-                    foreach (var item in directTc.EnumerateArray())
+                    responseToolCalls = directTc;
+                    hasResponseToolCalls = true;
+                }
+
+                string headerTitle = $"BOT RESPONSE // {callItem.Model} ({callItem.DurationMs}ms · {callItem.CompletionTokens} tok)";
+                if (!hasResponseToolCalls)
+                {
+                    (botReply, var botThought) = ExtractThoughts(botReply);
+                    var botTurn = new ParsedTurnItemModel
                     {
-                        string name = item.TryGetProperty("name", out var n) ? n.GetString() ?? "tool" : "tool";
-                        string args = item.TryGetProperty("arguments", out var a) ? a.GetString() ?? "" : "";
-                        toolCalls.Add(new ParsedToolCallModel { Name = name, Arguments = args });
+                        Role = "bot",
+                        HeaderTitle = headerTitle,
+                        TimestampText = callItem.TimestampText,
+                        HeaderBadgeBackground = "#064E3B",
+                        HeaderBadgeForeground = "#34D399",
+                        BorderBrushHex = "#10B981",
+                        Text = botReply,
+                        ThoughtText = botThought
+                    };
+                    foreach (var botEntry in ParseBotResponseEntries(botReply))
+                    {
+                        botTurn.ChatEntries.Add(botEntry);
                     }
+                    turns.Add(botTurn);
                 }
-
-                (botReply, botThought) = ExtractThoughts(botReply);
-
-                var botTurn = new ParsedTurnItemModel
+                else
                 {
-                    Role = "bot",
-                    HeaderTitle = $"BOT RESPONSE // {callItem.Model} ({callItem.DurationMs}ms · {callItem.CompletionTokens} tok)",
-                    TimestampText = callItem.TimestampText,
-                    HeaderBadgeBackground = "#064E3B",
-                    HeaderBadgeForeground = "#34D399",
-                    BorderBrushHex = "#10B981",
-                    Text = botReply,
-                    ThoughtText = botThought
-                };
-
-                foreach (var botEntry in ParseBotResponseEntries(botReply))
-                {
-                    botTurn.ChatEntries.Add(botEntry);
+                    Dictionary<string, ParsedChatEntryModel>? unusedActionMap = null;
+                    turns.Add(BuildAssistantTurnWithToolCalls(
+                        headerTitle: headerTitle,
+                        timestampText: callItem.TimestampText,
+                        borderBrushHex: "#10B981",
+                        rawContent: botReply,
+                        toolCallsArray: responseToolCalls,
+                        actionEntriesById: ref unusedActionMap,
+                        trackActionIds: false));
                 }
-
-                foreach (var tc in toolCalls)
-                {
-                    botTurn.ToolCalls.Add(tc);
-                }
-
-                turns.Add(botTurn);
             }
         }
         catch { }
@@ -767,6 +954,8 @@ public static class NoxChatSessionParser
             };
             turns.Add(rawUserTurn);
         }
+
+        callItem.IsAgentMode = isAgentMode;
 
         // 5. Ensure ChatName is populated on callItem if detected from unescaped turns
         if (string.IsNullOrEmpty(callItem.ChatName))
@@ -907,14 +1096,17 @@ public static class NoxChatSessionParser
             }
 
             string tag = m.Groups["tag"].Value.ToLowerInvariant();
+            string actionKind = tag == "doc" ? "document" : tag;
             string attrs = m.Groups["attrs"].Value.Trim();
-            string body = m.Groups["body"].Value.Trim();
+            string body = m.Groups["body"].Success ? m.Groups["body"].Value.Trim() : string.Empty;
             string header = string.IsNullOrEmpty(attrs) ? $"<{tag}>" : $"<{tag} {attrs}>";
 
             entries.Add(new ParsedChatEntryModel
             {
                 Header = header,
                 Body = body,
+                TargetMessageId = TryExtractTargetMessageId(attrs),
+                ActionKind = actionKind,
                 Sender = "Nox",
                 IsBot = true
             });
@@ -938,6 +1130,560 @@ public static class NoxChatSessionParser
         }
 
         return entries;
+    }
+
+    public static bool IsActionToolName(string? toolName) => toolName switch
+    {
+        "send_message" or "reply_message" or "react_message" or
+        "send_sticker" or "send_gif" or "send_image" or "send_document" or
+        "remember" or "forget_memory" or "set_hot_memory" or
+        "caption_media" or "save_gif" or "pin_media" or "unpin_media" => true,
+        _ => false
+    };
+
+    public static bool TryParseActionToolCall(string toolName, string? argumentsJson, out ParsedChatEntryModel? entry)
+    {
+        entry = null;
+        if (!IsActionToolName(toolName)) return false;
+
+        if (string.IsNullOrWhiteSpace(argumentsJson))
+        {
+            using var emptyDoc = JsonDocument.Parse("{}");
+            return TryParseActionToolCallObject(toolName, emptyDoc.RootElement, out entry);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(argumentsJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            return TryParseActionToolCallObject(toolName, doc.RootElement, out entry);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSyntheticSystemNote(string text) =>
+        !string.IsNullOrEmpty(text) && text.AsSpan().TrimStart().StartsWith("[System: ", StringComparison.Ordinal);
+
+    private static bool IsUntrustedVmText(string text) =>
+        !string.IsNullOrEmpty(text) && text.AsSpan().TrimStart().StartsWith("[Not from the chat:", StringComparison.Ordinal);
+
+    private static bool IsAgentModeTaskPrompt(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var trimmed = text.AsSpan().TrimStart();
+        return trimmed.StartsWith("[AGENT MODE]", StringComparison.Ordinal) ||
+               trimmed.StartsWith("[AGENT MODE (", StringComparison.Ordinal);
+    }
+
+    private static bool IsAgentModeRulesResult(string text) =>
+        !string.IsNullOrEmpty(text) && text.AsSpan().TrimStart().StartsWith("You are now in agent mode", StringComparison.Ordinal);
+
+    private static bool IsAgentInterruptPrompt(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var trimmed = text.AsSpan().TrimStart();
+        return trimmed.StartsWith("[CHAT: new messages while you work]", StringComparison.Ordinal) ||
+               trimmed.StartsWith("[BACKGROUND RESULTS]", StringComparison.Ordinal);
+    }
+
+    public static string SummarizeToolCall(string? toolName, string? argumentsJson)
+    {
+        if (string.IsNullOrWhiteSpace(toolName) || string.IsNullOrWhiteSpace(argumentsJson))
+            return string.Empty;
+
+        string normalized = toolName.Trim().ToLowerInvariant();
+        if (normalized is not ("bash" or "read" or "edit" or "write" or "glob" or "grep"))
+            return string.Empty;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(argumentsJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return string.Empty;
+
+            string summary = normalized switch
+            {
+                "bash" => FirstNonEmptyString(root, "command"),
+                "read" or "edit" or "write" => FirstNonEmptyString(root, "filePath", "file_path", "path"),
+                "glob" or "grep" => FormatPatternAndPath(
+                    FirstNonEmptyString(root, "pattern"),
+                    FirstNonEmptyString(root, "path")),
+                _ => string.Empty
+            };
+            return CollapseAndTruncateSummary(summary, 140);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string FirstNonEmptyString(JsonElement obj, params string[] keys)
+    {
+        foreach (string key in keys)
+        {
+            if (obj.TryGetProperty(key, out var el) && el.ValueKind == JsonValueKind.String)
+            {
+                string s = (el.GetString() ?? string.Empty).Trim();
+                if (s.Length > 0) return s;
+            }
+        }
+        return string.Empty;
+    }
+
+    private static string FormatPatternAndPath(string pattern, string path) =>
+        string.IsNullOrEmpty(pattern) ? path
+        : string.IsNullOrEmpty(path) ? pattern
+        : $"{pattern} in {path}";
+
+    private static string CollapseAndTruncateSummary(string text, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var sb = new StringBuilder(Math.Min(text.Length, maxLength + 1));
+        bool prevSpace = false;
+        foreach (char c in text.Trim())
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            else
+            {
+                sb.Append(c);
+                prevSpace = false;
+            }
+
+            if (sb.Length > maxLength)
+            {
+                sb.Length = maxLength;
+                return sb.ToString().TrimEnd() + "…";
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static long? TryExtractTargetMessageId(string attrs)
+    {
+        if (string.IsNullOrEmpty(attrs)) return null;
+        var m = TagToAttrRegex.Match(attrs);
+        return m.Success && long.TryParse(m.Groups["id"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id)
+            ? id
+            : null;
+    }
+
+    private static ParsedTurnItemModel BuildAssistantTurnWithToolCalls(
+        string headerTitle,
+        string timestampText,
+        string borderBrushHex,
+        string rawContent,
+        JsonElement toolCallsArray,
+        ref Dictionary<string, ParsedChatEntryModel>? actionEntriesById,
+        bool trackActionIds = true)
+    {
+        var (botContent, thought) = ExtractThoughts(rawContent);
+        List<ParsedChatEntryModel>? legacyTagEntries = null;
+
+        if (!string.IsNullOrWhiteSpace(botContent))
+        {
+            if (BotActionTagRegex.IsMatch(botContent))
+            {
+                legacyTagEntries = ParseBotResponseEntries(botContent);
+            }
+            else
+            {
+                string trimmedContent = botContent.Trim();
+                thought = string.IsNullOrWhiteSpace(thought) ? trimmedContent : $"{thought}\n\n{trimmedContent}";
+                botContent = string.Empty;
+            }
+        }
+
+        var turn = new ParsedTurnItemModel
+        {
+            Role = "bot",
+            HeaderTitle = headerTitle,
+            TimestampText = timestampText,
+            HeaderBadgeBackground = "#064E3B",
+            HeaderBadgeForeground = "#34D399",
+            BorderBrushHex = borderBrushHex,
+            Text = botContent,
+            ThoughtText = thought
+        };
+
+        if (legacyTagEntries != null)
+        {
+            foreach (var entry in legacyTagEntries)
+            {
+                turn.ChatEntries.Add(entry);
+            }
+        }
+
+        foreach (var tool in toolCallsArray.EnumerateArray())
+        {
+            if (!TryExtractToolCall(tool, out string id, out string name, out var argsEl, out string argsRaw))
+                continue;
+
+            if (IsActionToolName(name) && TryParseActionToolCallElement(name, argsEl, out var actionEntry) && actionEntry != null)
+            {
+                turn.ChatEntries.Add(actionEntry);
+                if (trackActionIds && !string.IsNullOrEmpty(id))
+                {
+                    (actionEntriesById ??= new Dictionary<string, ParsedChatEntryModel>(StringComparer.Ordinal))[id] = actionEntry;
+                }
+            }
+            else
+            {
+                turn.ToolCalls.Add(new ParsedToolCallModel
+                {
+                    Name = name,
+                    Arguments = argsRaw
+                });
+            }
+        }
+
+        return turn;
+    }
+
+    private static bool TryExtractToolCall(
+        JsonElement item,
+        out string id,
+        out string name,
+        out JsonElement argsElement,
+        out string argsRaw)
+    {
+        id = string.Empty;
+        name = string.Empty;
+        argsElement = default;
+        argsRaw = string.Empty;
+
+        if (item.ValueKind != JsonValueKind.Object) return false;
+
+        if (item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+            id = idEl.GetString() ?? string.Empty;
+
+        if (item.TryGetProperty("function", out var fn) && fn.ValueKind == JsonValueKind.Object)
+        {
+            if (fn.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String)
+                name = nEl.GetString() ?? string.Empty;
+            if (fn.TryGetProperty("arguments", out var aEl))
+                argsElement = aEl;
+        }
+        else
+        {
+            if (item.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String)
+                name = nEl.GetString() ?? string.Empty;
+            if (item.TryGetProperty("arguments", out var aEl))
+                argsElement = aEl;
+        }
+
+        if (string.IsNullOrEmpty(name)) return false;
+
+        argsRaw = argsElement.ValueKind switch
+        {
+            JsonValueKind.String => argsElement.GetString() ?? string.Empty,
+            JsonValueKind.Undefined or JsonValueKind.Null => string.Empty,
+            _ => argsElement.GetRawText()
+        };
+        return true;
+    }
+
+    private static bool TryParseActionToolCallElement(string toolName, JsonElement argsElement, out ParsedChatEntryModel? entry)
+    {
+        entry = null;
+        if (argsElement.ValueKind == JsonValueKind.Object)
+        {
+            return TryParseActionToolCallObject(toolName, argsElement, out entry);
+        }
+        if (argsElement.ValueKind == JsonValueKind.String)
+        {
+            return TryParseActionToolCall(toolName, argsElement.GetString(), out entry);
+        }
+        if (argsElement.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            return TryParseActionToolCall(toolName, null, out entry);
+        }
+        return false;
+    }
+
+    private static bool TryParseActionToolCallObject(string toolName, JsonElement obj, out ParsedChatEntryModel? entry)
+    {
+        entry = null;
+        if (obj.ValueKind != JsonValueKind.Object) return false;
+
+        switch (toolName)
+        {
+            case "send_message":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "text", out string text)) return false;
+                entry = CreateBotActionEntry("<msg>", text, "msg");
+                return true;
+            }
+            case "reply_message":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "text", out string text)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                if (!TryGetOptionalString(obj, "quote", out string? quote)) return false;
+                string header = BuildTagHeader("reply", ("to", FormatOptionalLong(to)), ("quote", quote));
+                entry = CreateBotActionEntry(header, text, "reply", to);
+                return true;
+            }
+            case "react_message":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "emoji", out string emoji)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                string header = BuildTagHeader("react", ("to", FormatOptionalLong(to)));
+                entry = CreateBotActionEntry(header, emoji, "react", to);
+                return true;
+            }
+            case "send_sticker":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string handle)) return false;
+                entry = CreateBotActionEntry("<sticker>", handle, "sticker");
+                return true;
+            }
+            case "send_gif":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string handle)) return false;
+                entry = CreateBotActionEntry("<gif>", handle, "gif");
+                return true;
+            }
+            case "send_image":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string handle)) return false;
+                if (!TryGetOptionalString(obj, "caption", out string? caption)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                if (!TryGetOptionalString(obj, "kind", out string? kind)) return false;
+                string header = BuildTagHeader("image", ("id", handle), ("to", FormatOptionalLong(to)), ("kind", kind));
+                entry = CreateBotActionEntry(header, caption ?? string.Empty, "image", to);
+                return true;
+            }
+            case "send_document":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string handle)) return false;
+                if (!TryGetOptionalString(obj, "caption", out string? caption)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                string header = BuildTagHeader("document", ("id", handle), ("to", FormatOptionalLong(to)));
+                entry = CreateBotActionEntry(header, caption ?? string.Empty, "document", to);
+                return true;
+            }
+            case "remember":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "content", out string content)) return false;
+                if (!TryGetOptionalString(obj, "about", out string? about)) return false;
+                if (!TryGetOptionalString(obj, "category", out string? category)) return false;
+                string header = BuildTagHeader("remember", ("about", about), ("category", category));
+                entry = CreateBotActionEntry(header, content, "remember");
+                return true;
+            }
+            case "forget_memory":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string memId)) return false;
+                if (!TryGetOptionalString(obj, "reason", out string? reason)) return false;
+                string header = BuildTagHeader("forget", ("id", memId));
+                entry = CreateBotActionEntry(header, reason ?? string.Empty, "forget");
+                return true;
+            }
+            case "set_hot_memory":
+            {
+                if (!TryGetOptionalString(obj, "key", out string? key)) return false;
+                if (!TryGetOptionalString(obj, "content", out string? content)) return false;
+                if (!TryGetOptionalBool(obj, "clear", out bool clear)) return false;
+                string resolvedKey = string.IsNullOrWhiteSpace(key) ? "general" : key;
+                string header = BuildTagHeader("hot", ("key", resolvedKey), ("clear", clear ? "true" : null));
+                entry = CreateBotActionEntry(header, clear ? string.Empty : (content ?? string.Empty), "hot");
+                return true;
+            }
+            case "caption_media":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "description", out string desc)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                string header = BuildTagHeader("caption", ("to", FormatOptionalLong(to)));
+                entry = CreateBotActionEntry(header, desc, "caption", to);
+                return true;
+            }
+            case "save_gif":
+            {
+                if (!TryGetRequiredStringAllowEmpty(obj, "caption", out string caption)) return false;
+                if (!TryGetOptionalLong(obj, "to", out long? to)) return false;
+                string header = BuildTagHeader("save_gif", ("to", FormatOptionalLong(to)));
+                entry = CreateBotActionEntry(header, caption, "save_gif", to);
+                return true;
+            }
+            case "pin_media":
+            {
+                if (!TryGetRequiredNonEmptyString(obj, "id", out string handle)) return false;
+                if (!TryGetOptionalString(obj, "kind", out string? kind)) return false;
+                if (!TryGetOptionalLong(obj, "slot", out long? slot)) return false;
+                if (!TryGetOptionalString(obj, "note", out string? note)) return false;
+                string resolvedKind = string.IsNullOrWhiteSpace(kind) ? "sticker" : kind;
+                long resolvedSlot = slot ?? 1;
+                string header = BuildTagHeader("pin", ("id", handle), ("kind", resolvedKind), ("slot", resolvedSlot.ToString(CultureInfo.InvariantCulture)));
+                entry = CreateBotActionEntry(header, note ?? string.Empty, "pin");
+                return true;
+            }
+            case "unpin_media":
+            {
+                if (!TryGetOptionalString(obj, "kind", out string? kind)) return false;
+                if (!TryGetOptionalLong(obj, "slot", out long? slot)) return false;
+                string resolvedKind = string.IsNullOrWhiteSpace(kind) ? "sticker" : kind;
+                long resolvedSlot = slot ?? 1;
+                string header = BuildTagHeader("unpin", ("kind", resolvedKind), ("slot", resolvedSlot.ToString(CultureInfo.InvariantCulture)));
+                entry = CreateBotActionEntry(header, string.Empty, "unpin");
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static ParsedChatEntryModel CreateBotActionEntry(
+        string header,
+        string body,
+        string actionKind,
+        long? targetMessageId = null) => new()
+    {
+        Header = header,
+        Body = body,
+        TargetMessageId = targetMessageId,
+        ActionKind = actionKind,
+        Sender = "Nox",
+        IsBot = true
+    };
+
+    private static bool TryParseActionToolResult(string textContent, out bool isError, out string? errorText)
+    {
+        isError = false;
+        errorText = null;
+        if (string.IsNullOrWhiteSpace(textContent)) return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(textContent);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+
+            if (root.TryGetProperty("error", out var errEl) && errEl.ValueKind != JsonValueKind.Null)
+            {
+                string err = errEl.ValueKind == JsonValueKind.String
+                    ? (errEl.GetString() ?? string.Empty).Trim()
+                    : errEl.GetRawText().Trim();
+                if (!string.IsNullOrEmpty(err))
+                {
+                    isError = true;
+                    errorText = err;
+                    return true;
+                }
+            }
+
+            if (root.TryGetProperty("ok", out var okEl))
+            {
+                if (okEl.ValueKind == JsonValueKind.False)
+                {
+                    isError = true;
+                    errorText = "Action failed";
+                    return true;
+                }
+                if (okEl.ValueKind == JsonValueKind.True)
+                {
+                    isError = false;
+                    return true;
+                }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static string BuildTagHeader(string tag, params (string Key, string? Value)[] attrs)
+    {
+        var sb = new StringBuilder(tag.Length + 32);
+        sb.Append('<').Append(tag);
+        foreach (var (key, value) in attrs)
+        {
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            string clean = value.Replace('\r', ' ').Replace('\n', ' ').Replace('"', '\'').Trim();
+            if (clean.Length == 0) continue;
+            sb.Append(' ').Append(key).Append("=\"").Append(clean).Append('"');
+        }
+        sb.Append('>');
+        return sb.ToString();
+    }
+
+    private static string? FormatOptionalLong(long? value) =>
+        value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : null;
+
+    private static bool TryGetRequiredNonEmptyString(JsonElement obj, string prop, out string value)
+    {
+        value = string.Empty;
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.String)
+            return false;
+        value = (el.GetString() ?? string.Empty).Trim();
+        return value.Length > 0;
+    }
+
+    private static bool TryGetRequiredStringAllowEmpty(JsonElement obj, string prop, out string value)
+    {
+        value = string.Empty;
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.String)
+            return false;
+        value = (el.GetString() ?? string.Empty).Trim();
+        return true;
+    }
+
+    private static bool TryGetOptionalString(JsonElement obj, string prop, out string? value)
+    {
+        value = null;
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind == JsonValueKind.Null)
+            return true;
+        if (el.ValueKind != JsonValueKind.String)
+            return false;
+        string s = (el.GetString() ?? string.Empty).Trim();
+        value = s.Length > 0 ? s : null;
+        return true;
+    }
+
+    private static bool TryGetOptionalLong(JsonElement obj, string prop, out long? value)
+    {
+        value = null;
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind == JsonValueKind.Null)
+            return true;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out long num))
+        {
+            value = num;
+            return true;
+        }
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            string s = (el.GetString() ?? string.Empty).Trim();
+            if (s.Length == 0) return true;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
+            {
+                value = parsed;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryGetOptionalBool(JsonElement obj, string prop, out bool value)
+    {
+        value = false;
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind == JsonValueKind.Null)
+            return true;
+        if (el.ValueKind == JsonValueKind.True) { value = true; return true; }
+        if (el.ValueKind == JsonValueKind.False) { value = false; return true; }
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            string s = (el.GetString() ?? string.Empty).Trim();
+            if (bool.TryParse(s, out bool parsed)) { value = parsed; return true; }
+        }
+        return false;
     }
 
     private static ParsedSystemSectionModel ClassifySection(string header, string content)
@@ -995,6 +1741,11 @@ public static class NoxChatSessionParser
         {
             badgeColor = "#F472B6";
             icon = "👍";
+        }
+        else if (hUpper.Contains("EDITED MESSAGE"))
+        {
+            badgeColor = "#F59E0B";
+            icon = "✏️";
         }
         else if (hUpper.Contains("PINNED") || hUpper.Contains("FAVORITE"))
         {
@@ -1146,6 +1897,7 @@ public static class NoxChatSessionParser
                 string rawSender = string.Empty;
                 bool isMember = false;
                 bool isBanned = false;
+                string warningBadge = string.Empty;
                 if (!isEvent)
                 {
                     var sMatch = SenderLineRegex.Match(header);
@@ -1155,8 +1907,21 @@ public static class NoxChatSessionParser
                             messageId = parsedMid;
                         rawSender = sMatch.Groups["sender"].Value;
                         sender = CleanSenderName(rawSender);
-                        isMember = sMatch.Groups["member"].Success;
-                        isBanned = sMatch.Groups["banned"].Success;
+                        string tags = sMatch.Groups["tags"].Value;
+                        if (!string.IsNullOrEmpty(tags))
+                        {
+                            foreach (Match tm in SenderTagTokenRegex.Matches(tags))
+                            {
+                                string tok = tm.Groups["tok"].Value.Trim();
+                                if (string.Equals(tok, "member", StringComparison.OrdinalIgnoreCase))
+                                    isMember = true;
+                                else if (string.Equals(tok, "banned", StringComparison.OrdinalIgnoreCase))
+                                    isBanned = true;
+                                else if (tok.StartsWith("warned", StringComparison.OrdinalIgnoreCase) ||
+                                         tok.StartsWith("rule warnings", StringComparison.OrdinalIgnoreCase))
+                                    warningBadge = tok.ToUpperInvariant();
+                            }
+                        }
                     }
                 }
 
@@ -1197,6 +1962,7 @@ public static class NoxChatSessionParser
                     Body = body,
                     MessageId = messageId,
                     Sender = sender,
+                    WarningBadge = warningBadge,
                     IsBot = isBot,
                     IsMember = isMember,
                     IsEvent = isEvent,

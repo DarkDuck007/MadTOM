@@ -129,6 +129,48 @@ public sealed partial class DirectChatTabViewModel : ObservableObject
                         MediaGlyph = "🎞️"
                     });
                 }
+                else if (ev.EventType == "image")
+                {
+                    string id = ev.Attributes.TryGetValue("handle", out var h) ? h
+                        : ev.Attributes.TryGetValue("file_id", out var fid) ? fid : "Image";
+                    string text = string.IsNullOrWhiteSpace(ev.Content) ? id : $"{id} — {ev.Content}";
+                    Messages.Add(new ChatMessageItem
+                    {
+                        Sender = "Nox (Image)",
+                        Text = text,
+                        TimeFormatted = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                        IsUser = false,
+                        IsMedia = true,
+                        MediaGlyph = "🖼️"
+                    });
+                }
+                else if (ev.EventType is "document" or "doc")
+                {
+                    string id = ev.Attributes.TryGetValue("handle", out var h) ? h
+                        : ev.Attributes.TryGetValue("file_id", out var fid) ? fid : "Document";
+                    string text = string.IsNullOrWhiteSpace(ev.Content) ? id : $"{id} — {ev.Content}";
+                    Messages.Add(new ChatMessageItem
+                    {
+                        Sender = "Nox (Document)",
+                        Text = text,
+                        TimeFormatted = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                        IsUser = false,
+                        IsMedia = true,
+                        MediaGlyph = "📄"
+                    });
+                }
+                else if (ev.EventType == "reaction")
+                {
+                    Messages.Add(new ChatMessageItem
+                    {
+                        Sender = "Nox (Reaction)",
+                        Text = string.IsNullOrWhiteSpace(ev.Content) ? "👍" : ev.Content,
+                        TimeFormatted = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                        IsUser = false,
+                        IsMedia = true,
+                        MediaGlyph = "💬"
+                    });
+                }
             }
         }
         catch (Exception ex)

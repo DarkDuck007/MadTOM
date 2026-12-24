@@ -22,9 +22,10 @@ var (
 	groupChatRe        = regexp.MustCompile(`(?i)Group\s+Chat:\s*['"]?([^'"\r\n]+)['"]?`)
 	privateChatRe      = regexp.MustCompile(`(?i)Private\s+Chat:\s*['"]?([^'"\r\n]+)['"]?`)
 	explicitChatRe     = regexp.MustCompile(`(?i)(?:^|[\r\n])Chat:\s*['"]?([^'"\r\n]+)['"]?`)
-	contextGroupChatRe = regexp.MustCompile(`(?i)Type:\s*Group\s+Chat\s*\(\s*['"]?([^'")\r\n]+)['"]?\s*\)`)
-	contextDmChatRe    = regexp.MustCompile(`(?i)Type:\s*1-on-1\s+Private\s+Chat\s*\(\s*Direct\s+Message\s+with\s+([^)\r\n]+)\s*\)`)
-	unicodeEscapeRe    = regexp.MustCompile(`\\u([0-9a-fA-F]{4})`)
+	contextGroupChatRe   = regexp.MustCompile(`(?i)Type:\s*Group\s+Chat\s*\(\s*['"]?([^'")\r\n]+)['"]?\s*\)`)
+	contextDmChatRe      = regexp.MustCompile(`(?i)Type:\s*1-on-1\s+Private\s+Chat\s*\(\s*Direct\s+Message\s+with\s+([^)\r\n]+)\s*\)`)
+	contextChannelChatRe = regexp.MustCompile(`(?i)Type:\s*Telegram\s+Channel\s*\(\s*['"]?([^'")\r\n]+)['"]?\s*\)`)
+	unicodeEscapeRe      = regexp.MustCompile(`\\u([0-9a-fA-F]{4})`)
 )
 
 func unescapeRequestSnippet(raw string) string {
@@ -79,6 +80,11 @@ func extractChatName(requestJson, caller string) string {
 		}
 	}
 	if m := contextDmChatRe.FindStringSubmatch(snippet); len(m) > 1 {
+		if title := cleanExtractedChatTitle(m[1]); title != "" {
+			return title
+		}
+	}
+	if m := contextChannelChatRe.FindStringSubmatch(snippet); len(m) > 1 {
 		if title := cleanExtractedChatTitle(m[1]); title != "" {
 			return title
 		}

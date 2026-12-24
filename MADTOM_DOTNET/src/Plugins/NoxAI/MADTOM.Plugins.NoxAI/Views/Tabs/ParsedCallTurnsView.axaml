@@ -4,6 +4,25 @@
              x:Class="MADTOM.Plugins.NoxAI.Views.Tabs.ParsedCallTurnsView"
              x:DataType="vm:RawApiCallItemModel">
     <!-- Parsed turns of one API call. Shared by "Raw API Calls & Payloads" and "Chats" so both render identically. -->
+    <StackPanel Spacing="6">
+        <Border IsVisible="{Binding IsAgentMode}"
+                Background="#132A2E"
+                BorderBrush="#14B8A6"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="7,2"
+                HorizontalAlignment="Left"
+                ToolTip.Tip="Model call made inside an agent-mode VM session">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="🤖" FontSize="10" VerticalAlignment="Center"/>
+                <TextBlock Text="AGENT MODE"
+                           FontSize="9.5"
+                           FontWeight="Bold"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           Foreground="#2DD4BF"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
     <ItemsControl ItemsSource="{Binding ParsedTurns}">
         <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ParsedTurnItemModel">
@@ -88,7 +107,7 @@
                                                         VerticalAlignment="Center"
                                                         IsVisible="{Binding HasBadge}">
                                                     <StackPanel Orientation="Horizontal" Spacing="3">
-                                                        <TextBlock Text="🤖" FontSize="9" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding BadgeIcon}" FontSize="9" VerticalAlignment="Center"/>
                                                         <TextBlock Text="{Binding BadgeText}"
                                                                    FontSize="9"
                                                                    FontWeight="Bold"
@@ -96,6 +115,18 @@
                                                                    Foreground="{Binding BadgeForegroundHex}"
                                                                    VerticalAlignment="Center"/>
                                                     </StackPanel>
+                                                </Border>
+                                                <Border Background="#78350F"
+                                                        CornerRadius="3"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center"
+                                                        IsVisible="{Binding HasWarning}">
+                                                    <TextBlock Text="{Binding WarningBadge}"
+                                                               FontSize="9"
+                                                               FontWeight="Bold"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="#FCD34D"
+                                                               VerticalAlignment="Center"/>
                                                 </Border>
                                                 <TextBlock Text="{Binding Header}"
                                                            FontSize="10"
@@ -105,6 +136,7 @@
                                                            VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <SelectableTextBlock Text="{Binding Body}"
+                                                                 IsVisible="{Binding HasBody}"
                                                                  FlowDirection="{Binding FlowDirection}"
                                                                  TextAlignment="{Binding TextAlignment}"
                                                                  FontSize="11.5"
@@ -112,6 +144,18 @@
                                                                  TextWrapping="Wrap"
                                                                  LineSpacing="2"
                                                                  Padding="0,1,0,3"/>
+                                            <Border Background="#450A0A"
+                                                    BorderBrush="#B91C1C"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="7,4"
+                                                    IsVisible="{Binding HasError}">
+                                                <SelectableTextBlock Text="{Binding ErrorText, StringFormat='Error: {0}'}"
+                                                                     FontSize="10"
+                                                                     FontFamily="{StaticResource MonoFontFamily}"
+                                                                     Foreground="#FCA5A5"
+                                                                     TextWrapping="Wrap"/>
+                                            </Border>
                                             <ItemsControl ItemsSource="{Binding Reactions}"
                                                           IsVisible="{Binding HasReactions}"
                                                           Margin="0,2,0,0">
@@ -197,14 +241,26 @@
                                             Padding="8,6"
                                             Margin="0,3">
                                         <StackPanel Spacing="4">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="⚙" FontSize="11" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Name, StringFormat='[TOOL CALL: {0}]'}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="⚙" FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Name, StringFormat='[TOOL CALL: {0}]'}"
+                                                               FontSize="9"
+                                                               FontWeight="Bold"
+                                                               FontFamily="{StaticResource MonoFontFamily}"
+                                                               Foreground="#F472B6"
+                                                               VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Summary}"
+                                                           IsVisible="{Binding HasSummary}"
+                                                           FontSize="9.5"
                                                            FontFamily="{StaticResource MonoFontFamily}"
-                                                           Foreground="#F472B6"/>
-                                            </StackPanel>
+                                                           Foreground="#F9A8D4"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip.Tip="{Binding Summary}"/>
+                                            </Grid>
                                             <SelectableTextBlock Text="{Binding Arguments}"
                                                                  FontFamily="{StaticResource MonoFontFamily}"
                                                                  FontSize="10"
@@ -258,4 +314,5 @@
             </DataTemplate>
         </ItemsControl.ItemTemplate>
     </ItemsControl>
+    </StackPanel>
 </UserControl>

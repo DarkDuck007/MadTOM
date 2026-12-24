@@ -14,7 +14,8 @@ const (
 	RoleInspector Role = "inspector"
 )
 
-type TTSHandler func(ctx context.Context, spec Spec, conn net.Conn)
+// GuestHandler serves one guest-initiated vsock connection.
+type GuestHandler func(ctx context.Context, spec Spec, conn net.Conn)
 
 type Spec struct {
 	ID                                   string
@@ -27,6 +28,7 @@ type Spec struct {
 	TmpMB                                int
 	DiskBwMBs, DiskIOPS                  int
 	EnableTTS                            bool
+	EnableNoxChat                        bool
 }
 
 type Snapshot struct {

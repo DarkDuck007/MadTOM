@@ -105,6 +105,7 @@ public sealed partial class RawApiCallItemModel : ObservableObject
     private readonly BulkObservableCollection<ParsedTurnItemModel> _parsedTurns = new();
     public ObservableCollection<ParsedTurnItemModel> ParsedTurns => _parsedTurns;
     [ObservableProperty] private bool _hasParsedTurns;
+    [ObservableProperty] private bool _isAgentMode;
     [ObservableProperty] private bool _isDetailsLoaded;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChatPayloadStatus))]
@@ -141,6 +142,7 @@ public sealed partial class RawApiCallItemModel : ObservableObject
         _images.ReplaceAll(Array.Empty<RawApiCallImageItem>());
         _parsedTurns.ReplaceAll(Array.Empty<ParsedTurnItemModel>());
         HasParsedTurns = false;
+        IsAgentMode = false;
         IsDetailsLoaded = false;
     }
 
@@ -158,6 +160,7 @@ public sealed partial class RawApiCallItemModel : ObservableObject
         _images.ReplaceAll(Array.Empty<RawApiCallImageItem>());
         _parsedTurns.ReplaceAll(Array.Empty<ParsedTurnItemModel>());
         HasParsedTurns = false;
+        IsAgentMode = false;
         IsDetailsLoaded = false;
     }
 }
