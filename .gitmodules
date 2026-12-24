@@ -4,3 +4,6 @@
 [submodule "SlideForge"]
 	path = SlideForge
 	url = git@github.com:DarkDuck007/SlideForge.git
+[submodule "GifSearcherBot"]
+	path = GifSearcherBot
+	url = git@github.com:DarkDuck007/GifSearcherBot.git
