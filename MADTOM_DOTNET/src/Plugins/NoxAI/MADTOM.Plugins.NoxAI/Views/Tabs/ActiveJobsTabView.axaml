@@ -48,16 +48,6 @@
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{Binding JobTypeLabel}" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding JobId}"/>
                                     <TextBlock Text="{Binding StatusLine}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
-                                    <Border Background="{DynamicResource AccentSubtleBrush}"
-                                            BorderBrush="{DynamicResource AccentBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="5,1"
-                                            HorizontalAlignment="Left"
-                                            IsVisible="{Binding HasExecutor}"
-                                            ToolTip.Tip="{Binding ExecutorLocation}">
-                                        <TextBlock Text="{Binding ExecutorBadge}" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
-                                    </Border>
                                     <Border Background="{DynamicResource WarningSubtleBrush}"
                                             BorderBrush="{DynamicResource WarningBrush}"
                                             BorderThickness="1"
@@ -72,6 +62,43 @@
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                     <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="1" Height="6"/>
                                     <TextBlock Text="{Binding Details}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                    <StackPanel Spacing="2"
+                                                IsVisible="{Binding HasCpuInfo}"
+                                                ToolTip.Tip="One daily CPU budget per chat: Nox's commands, Studio jobs and clip conversion share the VM.">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding VmCpuText}"
+                                                       IsVisible="{Binding HasVmCpu}"
+                                                       FontSize="10"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding ChatBudgetText}"
+                                                       IsVisible="{Binding HasChatBudget}"
+                                                       Classes.low="{Binding IsChatBudgetLow}"
+                                                       FontSize="10"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       Foreground="{DynamicResource TextMutedBrush}">
+                                                <TextBlock.Styles>
+                                                    <Style Selector="TextBlock.low">
+                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </Style>
+                                                </TextBlock.Styles>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <ProgressBar Value="{Binding ChatBudgetPercent}"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Height="3"
+                                                     IsVisible="{Binding HasChatBudget}"
+                                                     Classes.low="{Binding IsChatBudgetLow}"
+                                                     Foreground="{DynamicResource AccentBrush}">
+                                            <ProgressBar.Styles>
+                                                <Style Selector="ProgressBar.low">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                </Style>
+                                            </ProgressBar.Styles>
+                                        </ProgressBar>
+                                    </StackPanel>
                                 </StackPanel>
                                 <TextBlock Grid.Column="2" Text="{Binding ElapsedFormatted}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" FontFamily="{StaticResource MonoFontFamily}"/>
                             </Grid>
@@ -129,25 +156,42 @@
                                VerticalAlignment="Center"/>
                 </Grid>
 
-                <StackPanel Orientation="Horizontal"
-                            Spacing="8"
-                            VerticalAlignment="Center"
-                            IsVisible="{Binding SelectedJob.HasExecutor, FallbackValue=False}">
-                    <Border Background="{DynamicResource AccentSubtleBrush}"
-                            BorderBrush="{DynamicResource AccentBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="6,2">
-                        <TextBlock Text="{Binding SelectedJob.ExecutorBadge, FallbackValue=''}"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentTextBrush}"/>
-                    </Border>
-                    <TextBlock Text="{Binding SelectedJob.ExecutorLocation, FallbackValue=''}"
-                               FontSize="11"
-                               FontFamily="{StaticResource MonoFontFamily}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center"/>
+                <StackPanel Spacing="3"
+                            IsVisible="{Binding SelectedJob.HasCpuInfo, FallbackValue=False}"
+                            ToolTip.Tip="One daily CPU budget per chat: Nox's commands, Studio jobs and clip conversion share the VM.">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedJob.VmCpuText, FallbackValue=''}"
+                                   IsVisible="{Binding SelectedJob.HasVmCpu, FallbackValue=False}"
+                                   FontSize="11"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{Binding SelectedJob.ChatBudgetText, FallbackValue=''}"
+                                   IsVisible="{Binding SelectedJob.HasChatBudget, FallbackValue=False}"
+                                   Classes.low="{Binding SelectedJob.IsChatBudgetLow, FallbackValue=False}"
+                                   FontSize="11"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   Foreground="{DynamicResource TextMutedBrush}">
+                            <TextBlock.Styles>
+                                <Style Selector="TextBlock.low">
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Style>
+                            </TextBlock.Styles>
+                        </TextBlock>
+                    </StackPanel>
+                    <ProgressBar Value="{Binding SelectedJob.ChatBudgetPercent, FallbackValue=0}"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Height="4"
+                                 IsVisible="{Binding SelectedJob.HasChatBudget, FallbackValue=False}"
+                                 Classes.low="{Binding SelectedJob.IsChatBudgetLow, FallbackValue=False}"
+                                 Foreground="{DynamicResource AccentBrush}">
+                        <ProgressBar.Styles>
+                            <Style Selector="ProgressBar.low">
+                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                            </Style>
+                        </ProgressBar.Styles>
+                    </ProgressBar>
                 </StackPanel>
 
                 <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">

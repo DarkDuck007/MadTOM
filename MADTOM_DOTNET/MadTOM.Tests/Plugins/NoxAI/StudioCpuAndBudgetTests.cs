@@ -11,9 +11,9 @@ using Xunit;
 
 namespace MADTOM.Tests.Plugins.NoxAI;
 
-/// <summary>Studio executor details (Active Jobs) and per-chat sandbox budgets (Sandbox → Budgets).</summary>
+/// <summary>Studio jobs' VM CPU use (Active Jobs) and per-chat sandbox budgets (Sandbox → Budgets).</summary>
 [Collection("Sequential")]
-public class ExecutorAndBudgetTests
+public class StudioCpuAndBudgetTests
 {
     private sealed class Client : NoxChatControlService.NoxChatControlServiceClient
     {
@@ -46,64 +46,74 @@ public class ExecutorAndBudgetTests
     private static NoxNodeManager Manager(Client client) =>
         new(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"), _ => client);
 
-    private static NoxJobProgressEvent Job(string id, string executor, string status = "running", long chat = -5) => new()
+    private static NoxJobProgressEvent Job(string id, string status = "running", long chat = -5, string type = "studio") => new()
     {
-        JobId = id, JobType = executor == "" ? "sticker_map" : "studio", Executor = executor, ChatId = chat,
+        JobId = id, JobType = type, ChatId = chat,
         Status = status, Progress = 0.5, Details = "d", ElapsedMs = 3000
     };
 
     // ---------------------------------------------------------------- Active Jobs
 
+    [Fact]
+    public void CpuTextAndChatBudget()
+    {
+        var item = new ActiveJobItemModel { JobId = "D-1", VmCpuSeconds = 38.42, ChatCpuUsedSeconds = 512.7, ChatCpuLimitSeconds = 3600 };
+        Assert.Equal("CPU 38.4 s", item.VmCpuText);
+        Assert.Equal("VM today 512.7 / 3600 s (14%)", item.ChatBudgetText);
+        Assert.False(item.IsChatBudgetLow);
+
+        var none = new ActiveJobItemModel { JobId = "A-1", ChatCpuUsedSeconds = 5 };
+        Assert.False(none.HasVmCpu);
+        Assert.False(none.HasChatBudget);
+        Assert.Equal("", none.VmCpuText);
+        Assert.Equal("", none.ChatBudgetText);
+        Assert.Equal(0, none.ChatBudgetPercent);
+    }
+
     [Theory]
-    [InlineData("vm", "🖥 Chat VM", "chat -5 sandbox VM · /data/studio/D-1")]
-    [InlineData("bwrap", "🔒 Host jail", "host bubblewrap jail")]
-    [InlineData("", "", "")]
-    [InlineData("other", "other", "")]
-    public void ExecutorBadgeAndLocation(string executor, string badge, string location)
+    [InlineData(2879, 80, false)] // 79.97 %: the warning looks at the exact value, the text is rounded
+    [InlineData(2880, 80, true)]
+    [InlineData(4000, 100, true)] // over budget: the bar stays full
+    public void ChatBudgetWarning(double used, double percent, bool low)
     {
-        var item = new ActiveJobItemModel { JobId = "D-1", ChatId = -5, Executor = executor };
-        Assert.Equal(badge, item.ExecutorBadge);
-        Assert.Equal(location, item.ExecutorLocation);
-        Assert.Equal(executor != "", item.HasExecutor);
+        var item = new ActiveJobItemModel { ChatCpuUsedSeconds = used, ChatCpuLimitSeconds = 3600 };
+        Assert.Equal(low, item.IsChatBudgetLow);
+        Assert.Equal(percent, Math.Round(item.ChatBudgetPercent));
     }
 
     [Fact]
-    public void VmLocationNeedsAChat()
-    {
-        Assert.Equal("", new ActiveJobItemModel { JobId = "D-1", Executor = "vm" }.ExecutorLocation);
-    }
-
-    [Fact]
-    public async Task RefreshCarriesExecutorAndStudioSummary()
+    public async Task RefreshCarriesCpuAndStudioSummary()
     {
         var client = new Client();
-        client.Jobs.ActiveJobs.Add(Job("D-1", "vm"));
-        client.Jobs.ActiveJobs.Add(Job("D-2", "bwrap"));
-        client.Jobs.ActiveJobs.Add(Job("I-1", ""));
+        var job = Job("D-1");
+        (job.VmCpuS, job.ChatCpuUsedS, job.ChatCpuLimitS) = (38.4, 512.7, 3600);
+        client.Jobs.ActiveJobs.Add(job);
+        client.Jobs.ActiveJobs.Add(Job("S-1", type: "sticker_map"));
         client.Jobs.Studio = new NoxStudioSettings
         {
-            Executor = "auto", CopyToSandbox = true,
+            CopyToSandbox = true,
             Sandbox = new NoxStudioSandboxSettings { KeepJobs = 5, SyncMaxFileBytes = 52428800, ExecMarginS = 15, LockWaitS = 60 }
         };
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
 
-        Assert.Equal(new[] { "vm", "bwrap", "" }, vm.Jobs.Select(j => j.Executor));
-        Assert.Equal(1, vm.VmJobCount);
-        Assert.Equal(1, vm.BwrapJobCount);
-        Assert.Equal("Studio executor: auto · copy to /data/documents: on · keep 5 jobs · sync ≤ 50 MB · lock wait 60s · exec margin 15s",
+        var row = vm.Jobs.Single(j => j.JobId == "D-1");
+        Assert.Equal("CPU 38.4 s", row.VmCpuText);
+        Assert.Equal("VM today 512.7 / 3600 s (14%)", row.ChatBudgetText);
+        Assert.False(vm.Jobs.Single(j => j.JobId == "S-1").HasChatBudget);
+        Assert.Equal("Studio: in the chat VM · copy to /data/documents: on · keep 5 jobs · sync ≤ 50 MB · lock wait 60s · exec margin 15s",
             vm.StudioSummary);
     }
 
     [Fact]
     public async Task StudioSummaryWithoutSandboxSettingsAndWhenMissing()
     {
-        var client = new Client { Jobs = new NoxActiveJobsResponse { Studio = new NoxStudioSettings { Executor = "bwrap" } } };
+        var client = new Client { Jobs = new NoxActiveJobsResponse { Studio = new NoxStudioSettings() } };
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
-        Assert.Equal("Studio executor: bwrap · copy to /data/documents: off", vm.StudioSummary);
+        Assert.Equal("Studio: in the chat VM · copy to /data/documents: off", vm.StudioSummary);
 
         client.Jobs = new NoxActiveJobsResponse();
         await vm.RefreshJobs();
@@ -111,25 +121,22 @@ public class ExecutorAndBudgetTests
     }
 
     [Fact]
-    public async Task LiveEventsKeepExecutorCountsAndSelection()
+    public async Task LiveEventsKeepCpuAndSelection()
     {
         var client = new Client();
+        var job = Job("D-1");
+        (job.VmCpuS, job.ChatCpuUsedS, job.ChatCpuLimitS) = (38.4, 512.7, 3600);
+        client.Jobs.ActiveJobs.Add(job);
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
 
-        vm.OnJobEventReceived(Job("D-1", "vm"));
-        vm.OnJobEventReceived(Job("D-2", "vm"));
-        vm.OnJobEventReceived(Job("D-3", "bwrap", status: "queued"));
-        Assert.Equal(2, vm.VmJobCount);
-        Assert.Equal(1, vm.BwrapJobCount);
-
-        vm.SelectedJob = vm.Jobs.Single(j => j.JobId == "D-1");
-        vm.OnJobEventReceived(Job("D-1", "vm", status: "completed"));
-        Assert.Equal(1, vm.VmJobCount); // finished jobs no longer count
+        vm.SelectedJob = vm.Jobs[0];
+        vm.OnJobEventReceived(Job("D-1", status: "completed")); // events carry no CPU fields
         Assert.Equal("D-1", vm.SelectedJob?.JobId);
         Assert.Equal("completed", vm.SelectedJob?.Status);
-        Assert.Equal("vm", vm.SelectedJob?.Executor);
+        Assert.Equal("CPU 38.4 s", vm.SelectedJob?.VmCpuText);
+        Assert.Equal("VM today 512.7 / 3600 s (14%)", vm.SelectedJob?.ChatBudgetText);
     }
 
     // ---------------------------------------------------------------- Continue (kept work)
@@ -157,25 +164,24 @@ public class ExecutorAndBudgetTests
     public async Task RefreshCountsKeptJobsApartFromActiveOnes()
     {
         var client = new Client();
-        var running = Job("D-1", "vm");
+        var running = Job("D-1");
         running.Continues = 1;
-        var kept = Job("D-2", "vm", status: "resumable");
+        var kept = Job("D-2", status: "resumable");
         kept.ResumeExpiresInS = 21240;
         client.Jobs.ActiveJobs.Add(running);
         client.Jobs.ActiveJobs.Add(kept);
         client.Jobs.Studio = new NoxStudioSettings
         {
-            Executor = "auto", ReviewInlineSheets = 4, AutoContinueAttempts = 1, MaxContinuesPerJob = 3, ResumeTtlSeconds = 21600
+            ReviewInlineSheets = 4, AutoContinueAttempts = 1, MaxContinuesPerJob = 3, ResumeTtlSeconds = 21600
         };
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
 
         Assert.Equal("1 active jobs, 1 kept for continue", vm.JobsSummary);
-        Assert.Equal(1, vm.VmJobCount); // the kept job is not running anywhere
         Assert.Equal(1, vm.Jobs.Single(j => j.JobId == "D-1").Continues);
         Assert.Equal("work kept 5.9h · 0 continues used", vm.Jobs.Single(j => j.JobId == "D-2").ResumeLabel);
-        Assert.Equal("Studio executor: auto · copy to /data/documents: off · inline review sheets 4 · auto-continue 1× · max continues 3 · kept 6h",
+        Assert.Equal("Studio: in the chat VM · copy to /data/documents: off · inline review sheets 4 · auto-continue 1× · max continues 3 · kept 6h",
             vm.StudioSummary);
     }
 
@@ -187,11 +193,10 @@ public class ExecutorAndBudgetTests
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();
 
-        vm.OnJobEventReceived(Job("D-1", "bwrap"));
-        var kept = Job("D-2", "bwrap", status: "resumable");
+        vm.OnJobEventReceived(Job("D-1"));
+        var kept = Job("D-2", status: "resumable");
         kept.ResumeExpiresInS = 7200;
         vm.OnJobEventReceived(kept);
-        Assert.Equal(1, vm.BwrapJobCount);
         Assert.Equal("1 running (2 tracked), 1 kept for continue", vm.JobsSummary);
         Assert.Equal("work kept 2h · 0 continues used", vm.Jobs.Single(j => j.JobId == "D-2").ResumeLabel);
     }
@@ -200,7 +205,7 @@ public class ExecutorAndBudgetTests
     public async Task RefreshKeepsSelectionById()
     {
         var client = new Client();
-        client.Jobs.ActiveJobs.Add(Job("D-1", "vm"));
+        client.Jobs.ActiveJobs.Add(Job("D-1"));
         await using var manager = Manager(client);
         var vm = new ActiveJobsTabViewModel(manager) { SelectedNode = Node };
         await vm.RefreshJobs();

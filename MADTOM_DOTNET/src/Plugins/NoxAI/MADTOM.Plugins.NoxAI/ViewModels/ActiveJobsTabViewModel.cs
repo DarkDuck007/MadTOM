@@ -19,9 +19,11 @@ public sealed partial class ActiveJobItemModel : ObservableObject
     public string Details { get; init; } = string.Empty;
     public string ElapsedFormatted { get; init; } = "0s";
     public long ChatId { get; init; }
-    public string Executor { get; init; } = string.Empty;
     public int Continues { get; init; }
     public long ResumeExpiresInS { get; init; }
+    public double VmCpuSeconds { get; init; }
+    public double ChatCpuUsedSeconds { get; init; }
+    public long ChatCpuLimitSeconds { get; init; }
 
     public bool IsResumable => Status == "resumable";
 
@@ -31,22 +33,27 @@ public sealed partial class ActiveJobItemModel : ObservableObject
             $"work kept {ResumeExpiresInS / 3600.0:0.#}h · {Continues} {(Continues == 1 ? "continue" : "continues")} used")
         : string.Empty;
 
-    public bool HasExecutor => !string.IsNullOrEmpty(Executor);
+    public bool HasVmCpu => VmCpuSeconds > 0;
 
-    public string ExecutorBadge => Executor switch
-    {
-        "vm" => "🖥 Chat VM",
-        "bwrap" => "🔒 Host jail",
-        "" or null => string.Empty,
-        _ => Executor
-    };
+    public bool HasChatBudget => ChatCpuLimitSeconds > 0;
 
-    public string ExecutorLocation => Executor switch
-    {
-        "vm" when ChatId != 0 => string.Create(CultureInfo.InvariantCulture, $"chat {ChatId} sandbox VM · /data/studio/{JobId}"),
-        "bwrap" => "host bubblewrap jail",
-        _ => string.Empty
-    };
+    public bool HasCpuInfo => HasVmCpu || HasChatBudget;
+
+    public string VmCpuText => HasVmCpu
+        ? string.Create(CultureInfo.InvariantCulture, $"CPU {VmCpuSeconds:0.0} s")
+        : string.Empty;
+
+    public double ChatBudgetPercent => HasChatBudget
+        ? Math.Clamp((ChatCpuUsedSeconds / ChatCpuLimitSeconds) * 100.0, 0.0, 100.0)
+        : 0.0;
+
+    public bool IsChatBudgetLow => HasChatBudget && ChatBudgetPercent >= 80.0;
+
+    public string ChatBudgetText => HasChatBudget
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"VM today {ChatCpuUsedSeconds:0.0} / {ChatCpuLimitSeconds} s ({(int)Math.Round(ChatBudgetPercent, MidpointRounding.AwayFromZero)}%)")
+        : string.Empty;
 
     /// <summary>Friendly label for known job types; unknown types fall back to the raw identifier.</summary>
     public string JobTypeLabel => JobType switch
@@ -75,8 +82,6 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
     [ObservableProperty] private NoxNodeModel? _selectedNode;
     [ObservableProperty] private string _jobsSummary = "0 active jobs";
     [ObservableProperty] private string _studioSummary = string.Empty;
-    [ObservableProperty] private int _vmJobCount;
-    [ObservableProperty] private int _bwrapJobCount;
     [ObservableProperty] private ActiveJobItemModel? _selectedJob;
 
     public ObservableCollection<ActiveJobItemModel> Jobs { get; } = new();
@@ -99,8 +104,6 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
             SelectedJob = null;
             JobsSummary = "0 active jobs";
             StudioSummary = string.Empty;
-            VmJobCount = 0;
-            BwrapJobCount = 0;
         }
     }
 
@@ -115,6 +118,7 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
 
         if (!ActiveJobItemModel.IsTerminalStatus(job.Status) || Jobs.Count < 50)
         {
+            bool hasLiveCpu = job.VmCpuS != 0 || job.ChatCpuUsedS != 0 || job.ChatCpuLimitS != 0;
             var item = new ActiveJobItemModel
             {
                 JobId = job.JobId,
@@ -124,9 +128,11 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                 Details = job.Details,
                 ElapsedFormatted = $"{job.ElapsedMs / 1000}s",
                 ChatId = job.ChatId,
-                Executor = job.Executor ?? string.Empty,
                 Continues = job.Continues,
-                ResumeExpiresInS = job.ResumeExpiresInS
+                ResumeExpiresInS = job.ResumeExpiresInS,
+                VmCpuSeconds = hasLiveCpu ? job.VmCpuS : (existing?.VmCpuSeconds ?? 0),
+                ChatCpuUsedSeconds = hasLiveCpu ? job.ChatCpuUsedS : (existing?.ChatCpuUsedSeconds ?? 0),
+                ChatCpuLimitSeconds = hasLiveCpu ? job.ChatCpuLimitS : (existing?.ChatCpuLimitSeconds ?? 0)
             };
             Jobs.Insert(0, item);
             if (wasSelected)
@@ -150,7 +156,6 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
             summary += $", {resumable} kept for continue";
         }
         JobsSummary = summary;
-        UpdateExecutorCounts();
     }
 
     [RelayCommand]
@@ -178,9 +183,11 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                     Details = j.Details,
                     ElapsedFormatted = $"{j.ElapsedMs / 1000}s",
                     ChatId = j.ChatId,
-                    Executor = j.Executor ?? string.Empty,
                     Continues = j.Continues,
-                    ResumeExpiresInS = j.ResumeExpiresInS
+                    ResumeExpiresInS = j.ResumeExpiresInS,
+                    VmCpuSeconds = j.VmCpuS,
+                    ChatCpuUsedSeconds = j.ChatCpuUsedS,
+                    ChatCpuLimitSeconds = j.ChatCpuLimitS
                 });
             }
             if (!string.IsNullOrEmpty(prevSelectedId))
@@ -194,18 +201,11 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
                 ? $"{active} active jobs, {resumable} kept for continue"
                 : $"{active} active jobs";
             StudioSummary = FormatStudioSummary(res.Studio);
-            UpdateExecutorCounts();
         }
         catch (Exception ex)
         {
             JobsSummary = $"Error: {ex.Message}";
         }
-    }
-
-    private void UpdateExecutorCounts()
-    {
-        VmJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && !j.IsResumable && j.Executor == "vm");
-        BwrapJobCount = Jobs.Count(j => !ActiveJobItemModel.IsTerminalStatus(j.Status) && !j.IsResumable && j.Executor == "bwrap");
     }
 
     private static string FormatMb(long bytes) =>
@@ -214,7 +214,7 @@ public sealed partial class ActiveJobsTabViewModel : ObservableObject
     private static string FormatStudioSummary(NoxStudioSettings? studio)
     {
         if (studio == null) return string.Empty;
-        string summary = $"Studio executor: {studio.Executor} · copy to /data/documents: {(studio.CopyToSandbox ? "on" : "off")}";
+        string summary = $"Studio: in the chat VM · copy to /data/documents: {(studio.CopyToSandbox ? "on" : "off")}";
         if (studio.Sandbox != null)
         {
             var sb = studio.Sandbox;

@@ -89,7 +89,7 @@ Dedicated browser for chat-bound pictures and clips:
 
 ### Workspace 6: ⚡ Active Jobs (`ActiveJobsTabView`)
 Monitors in-flight and historical background sub-agent jobs:
-- **Monitored Job Types**: `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `studio` (documents, decks, pictures, clips, audio; shows its executor and folder).
+- **Monitored Job Types**: `audio_stt` (Whisper transcription), `sound_classifier` (AST spectrogram detection), `song_recognize` (Shazam matching), `embedding` (vector batching), `sticker_map` / `sticker_reduce` / `sticker_pack_analysis` (sticker analyst), and `studio` (documents, decks, pictures, clips, audio; runs in the chat's VM and shows job VM CPU usage alongside the chat's shared daily CPU budget).
 - **Job Statuses**: Tracks lifecycle states: `queued`, `running`, `completed`, `failed`, `cancelled`, and `interrupted`.
 - **Operator Controls**: View execution duration, error logs, queued vs. active counters, and retry failed jobs.
 

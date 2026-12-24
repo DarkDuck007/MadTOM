@@ -5425,9 +5425,11 @@ type NoxJobProgressEvent struct {
 	Progress         float64                `protobuf:"fixed64,5,opt,name=progress,proto3" json:"progress,omitempty"` // 0.0 .. 1.0
 	Details          string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
 	ElapsedMs        int64                  `protobuf:"varint,7,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
-	Executor         string                 `protobuf:"bytes,8,opt,name=executor,proto3" json:"executor,omitempty"` // studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
 	Continues        int32                  `protobuf:"varint,9,opt,name=continues,proto3" json:"continues,omitempty"`
 	ResumeExpiresInS int64                  `protobuf:"varint,10,opt,name=resume_expires_in_s,json=resumeExpiresInS,proto3" json:"resume_expires_in_s,omitempty"`
+	VmCpuS           float64                `protobuf:"fixed64,11,opt,name=vm_cpu_s,json=vmCpuS,proto3" json:"vm_cpu_s,omitempty"`                       // studio only: CPU seconds this job used in the chat VM so far
+	ChatCpuUsedS     float64                `protobuf:"fixed64,12,opt,name=chat_cpu_used_s,json=chatCpuUsedS,proto3" json:"chat_cpu_used_s,omitempty"`   // CPU seconds the chat's VM used today (Nox + Studio)
+	ChatCpuLimitS    int64                  `protobuf:"varint,13,opt,name=chat_cpu_limit_s,json=chatCpuLimitS,proto3" json:"chat_cpu_limit_s,omitempty"` // the chat's daily CPU budget; 0 = unknown
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -5511,13 +5513,6 @@ func (x *NoxJobProgressEvent) GetElapsedMs() int64 {
 	return 0
 }
 
-func (x *NoxJobProgressEvent) GetExecutor() string {
-	if x != nil {
-		return x.Executor
-	}
-	return ""
-}
-
 func (x *NoxJobProgressEvent) GetContinues() int32 {
 	if x != nil {
 		return x.Continues
@@ -5528,6 +5523,27 @@ func (x *NoxJobProgressEvent) GetContinues() int32 {
 func (x *NoxJobProgressEvent) GetResumeExpiresInS() int64 {
 	if x != nil {
 		return x.ResumeExpiresInS
+	}
+	return 0
+}
+
+func (x *NoxJobProgressEvent) GetVmCpuS() float64 {
+	if x != nil {
+		return x.VmCpuS
+	}
+	return 0
+}
+
+func (x *NoxJobProgressEvent) GetChatCpuUsedS() float64 {
+	if x != nil {
+		return x.ChatCpuUsedS
+	}
+	return 0
+}
+
+func (x *NoxJobProgressEvent) GetChatCpuLimitS() int64 {
+	if x != nil {
+		return x.ChatCpuLimitS
 	}
 	return 0
 }
@@ -5602,7 +5618,6 @@ func (x *NoxStudioSandboxSettings) GetLockWaitS() int32 {
 
 type NoxStudioSettings struct {
 	state                protoimpl.MessageState    `protogen:"open.v1"`
-	Executor             string                    `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"` // configured studio.executor: auto | vm | bwrap
 	CopyToSandbox        bool                      `protobuf:"varint,2,opt,name=copy_to_sandbox,json=copyToSandbox,proto3" json:"copy_to_sandbox,omitempty"`
 	Sandbox              *NoxStudioSandboxSettings `protobuf:"bytes,3,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
 	ReviewInlineSheets   int32                     `protobuf:"varint,4,opt,name=review_inline_sheets,json=reviewInlineSheets,proto3" json:"review_inline_sheets,omitempty"`
@@ -5641,13 +5656,6 @@ func (x *NoxStudioSettings) ProtoReflect() protoreflect.Message {
 // Deprecated: Use NoxStudioSettings.ProtoReflect.Descriptor instead.
 func (*NoxStudioSettings) Descriptor() ([]byte, []int) {
 	return file_madtom_v1_noxchat_proto_rawDescGZIP(), []int{70}
-}
-
-func (x *NoxStudioSettings) GetExecutor() string {
-	if x != nil {
-		return x.Executor
-	}
-	return ""
 }
 
 func (x *NoxStudioSettings) GetCopyToSandbox() bool {
@@ -20150,7 +20158,7 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\"/\n" +
 	"\x14NoxActiveJobsRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xb6\x02\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\x94\x03\n" +
 	"\x13NoxJobProgressEvent\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x19\n" +
 	"\bjob_type\x18\x02 \x01(\tR\ajobType\x12\x17\n" +
@@ -20159,24 +20167,25 @@ const file_madtom_v1_noxchat_proto_rawDesc = "" +
 	"\bprogress\x18\x05 \x01(\x01R\bprogress\x12\x18\n" +
 	"\adetails\x18\x06 \x01(\tR\adetails\x12\x1d\n" +
 	"\n" +
-	"elapsed_ms\x18\a \x01(\x03R\telapsedMs\x12\x1a\n" +
-	"\bexecutor\x18\b \x01(\tR\bexecutor\x12\x1c\n" +
+	"elapsed_ms\x18\a \x01(\x03R\telapsedMs\x12\x1c\n" +
 	"\tcontinues\x18\t \x01(\x05R\tcontinues\x12-\n" +
 	"\x13resume_expires_in_s\x18\n" +
-	" \x01(\x03R\x10resumeExpiresInS\"\xaa\x01\n" +
+	" \x01(\x03R\x10resumeExpiresInS\x12\x18\n" +
+	"\bvm_cpu_s\x18\v \x01(\x01R\x06vmCpuS\x12%\n" +
+	"\x0fchat_cpu_used_s\x18\f \x01(\x01R\fchatCpuUsedS\x12'\n" +
+	"\x10chat_cpu_limit_s\x18\r \x01(\x03R\rchatCpuLimitSJ\x04\b\b\x10\tR\bexecutor\"\xaa\x01\n" +
 	"\x18NoxStudioSandboxSettings\x12\x1b\n" +
 	"\tkeep_jobs\x18\x01 \x01(\x05R\bkeepJobs\x12-\n" +
 	"\x13sync_max_file_bytes\x18\x02 \x01(\x03R\x10syncMaxFileBytes\x12\"\n" +
 	"\rexec_margin_s\x18\x03 \x01(\x05R\vexecMarginS\x12\x1e\n" +
-	"\vlock_wait_s\x18\x04 \x01(\x05R\tlockWaitS\"\xdf\x02\n" +
-	"\x11NoxStudioSettings\x12\x1a\n" +
-	"\bexecutor\x18\x01 \x01(\tR\bexecutor\x12&\n" +
+	"\vlock_wait_s\x18\x04 \x01(\x05R\tlockWaitS\"\xd3\x02\n" +
+	"\x11NoxStudioSettings\x12&\n" +
 	"\x0fcopy_to_sandbox\x18\x02 \x01(\bR\rcopyToSandbox\x12=\n" +
 	"\asandbox\x18\x03 \x01(\v2#.madtom.v1.NoxStudioSandboxSettingsR\asandbox\x120\n" +
 	"\x14review_inline_sheets\x18\x04 \x01(\x05R\x12reviewInlineSheets\x124\n" +
 	"\x16auto_continue_attempts\x18\x05 \x01(\x05R\x14autoContinueAttempts\x121\n" +
 	"\x15max_continues_per_job\x18\x06 \x01(\x05R\x12maxContinuesPerJob\x12,\n" +
-	"\x12resume_ttl_seconds\x18\a \x01(\x03R\x10resumeTtlSeconds\"\xd4\x01\n" +
+	"\x12resume_ttl_seconds\x18\a \x01(\x03R\x10resumeTtlSecondsJ\x04\b\x01\x10\x02R\bexecutor\"\xd4\x01\n" +
 	"\x15NoxActiveJobsResponse\x12!\n" +
 	"\fzstd_payload\x18d \x01(\fR\vzstdPayload\x12!\n" +
 	"\fdecoded_size\x18e \x01(\rR\vdecodedSize\x12?\n" +

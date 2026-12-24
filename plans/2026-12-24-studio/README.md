@@ -25,3 +25,22 @@ Left out: librosa (heavy), pymupdf (pulls onnxruntime).
 6. Real jobs with the live model: an image, an animation, a workbook, a PDF.
 
 Old `image_jobs` rows and `image.*` overrides stay in the DB, unused.
+
+## 2026-12-25: VM only, one VM per chat
+
+Bubblewrap (in NoxChat since 2026-11-12, with a silent fallback from the VM) is gone. Everything that runs code or parses
+chat files runs in the chat's Firecracker VM, so its CPU time counts against the one per-chat budget.
+
+- **Studio + Nox share the chat VM.** Nox runs commands directly (`sandbox_run`) or starts a background Studio job
+  (`studio_create`) and stays free. Job files: `/data/studio/<job id>/`; Studio tools read any `/data/…` file.
+  `studio_sources` is gone (nothing to copy). No VM (sandbox off or down) → the job is refused.
+- **Clips** (`video_encode.py` + `clip_guest.py`) and **Control Center Office previews** run in a disposable VM of the
+  chat (`src/sandbox/disposable.py`).
+- **Voice cloning**: the client converts the sample to 24 kHz mono WAV in the VM; the host daemon only accepts that.
+- **CPU**: per job (`vm_cpu_s`) and per chat (`chat_cpu_used_s` / `chat_cpu_limit_s`) in Active Jobs; quota
+  `sandbox.cpu_seconds_per_day` covers Nox, Studio and clips. MADTOM side by agy (`gemini-4-neon-medium`), reviewed.
+- **Tests** never render on the machine that runs them: `tests/vm.py`, `NOX_TEST_VM_SOCKET` (ssh -L forward of
+  `/run/nox-sandbox/api.sock`), one throwaway chat; skipped without it.
+
+Still on the host, never in a jail: ffmpeg for voice messages (`src/audio`, `src/telegram/media.py`), poppler for
+Telegram PDFs, the web fetcher's browser.

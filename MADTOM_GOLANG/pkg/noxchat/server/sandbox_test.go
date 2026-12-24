@@ -137,7 +137,7 @@ func TestSandboxRepliesDecodeFromPythonShapes(t *testing.T) {
 	}
 }
 
-func TestBudgetAndExecutorFieldsDecode(t *testing.T) {
+func TestBudgetAndStudioFieldsDecode(t *testing.T) {
 	var vms madtomv1.NoxSandboxListVmsResponse
 	decodeInto(t, `{"vms":[{"chat_id":-5,"kind":"chat","state":"cold","cpu_seconds_today":3599.5,"cpu_budget_seconds":3600,
 		"cpu_resets_at":"2026-11-21T00:00:00+09:00","snapshot_quota_bytes":2147483648,"sessions":[],"jobs":[]}]}`, &vms)
@@ -147,27 +147,29 @@ func TestBudgetAndExecutorFieldsDecode(t *testing.T) {
 
 	// GetActiveJobs decodes the Python reply with encoding/json (server.go); mirror that exactly.
 	var jobs madtomv1.NoxActiveJobsResponse
+	// "executor" is what NoxChat sent before the Studio became VM-only: ignored.
 	payload := `{"active_jobs":[
 		{"job_id":"D-1","job_type":"studio","executor":"vm","chat_id":-5,"status":"running",
-		 "progress":0.5,"details":"PDF \"x\" (vm) — rendering (continue 1/3)","elapsed_ms":1200,"continues":1},
-		{"job_id":"D-2","job_type":"studio","executor":"vm","chat_id":-5,"status":"resumable",
-		 "progress":0.5,"details":"PDF \"Kept\" (vm) — failed, work kept 5.9h more for a continue (0/3 used): the studio turn timed out",
+		 "vm_cpu_s":38.4,"chat_cpu_used_s":512.7,"chat_cpu_limit_s":3600,
+		 "progress":0.5,"details":"PDF \"x\" — rendering (continue 1/3)","elapsed_ms":1200,"continues":1},
+		{"job_id":"D-2","job_type":"studio","chat_id":-5,"status":"resumable",
+		 "progress":0.5,"details":"PDF \"Kept\" — failed, work kept 5.9h more for a continue (0/3 used): the studio turn timed out",
 		 "elapsed_ms":0,"continues":0,"resume_expires_in_s":21240}],
-		"studio":{"executor":"auto","copy_to_sandbox":true,
+		"studio":{"copy_to_sandbox":true,
 		 "sandbox":{"keep_jobs":5,"sync_max_file_bytes":52428800,"exec_margin_s":15,"lock_wait_s":60},
 		 "review_inline_sheets":4,"auto_continue_attempts":1,"max_continues_per_job":3,"resume_ttl_seconds":21600}}`
 	if err := json.Unmarshal([]byte(payload), &jobs); err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs.ActiveJobs) != 2 || jobs.ActiveJobs[0].Executor != "vm" || jobs.ActiveJobs[0].Progress != 0.5 ||
-		jobs.ActiveJobs[0].Continues != 1 {
+	if len(jobs.ActiveJobs) != 2 || jobs.ActiveJobs[0].Progress != 0.5 || jobs.ActiveJobs[0].Continues != 1 ||
+		jobs.ActiveJobs[0].VmCpuS != 38.4 || jobs.ActiveJobs[0].ChatCpuUsedS != 512.7 || jobs.ActiveJobs[0].ChatCpuLimitS != 3600 {
 		t.Fatalf("running job wrong: %+v", &jobs)
 	}
 	if r := jobs.ActiveJobs[1]; r.Status != "resumable" || r.Continues != 0 || r.ResumeExpiresInS != 21240 {
 		t.Fatalf("resumable job wrong: %+v", r)
 	}
 	dg := jobs.GetStudio()
-	if dg.GetExecutor() != "auto" || !dg.GetCopyToSandbox() || dg.GetSandbox().GetKeepJobs() != 5 ||
+	if !dg.GetCopyToSandbox() || dg.GetSandbox().GetKeepJobs() != 5 ||
 		dg.GetSandbox().GetSyncMaxFileBytes() != 52428800 || dg.GetSandbox().GetLockWaitS() != 60 ||
 		dg.GetReviewInlineSheets() != 4 || dg.GetAutoContinueAttempts() != 1 ||
 		dg.GetMaxContinuesPerJob() != 3 || dg.GetResumeTtlSeconds() != 21600 {

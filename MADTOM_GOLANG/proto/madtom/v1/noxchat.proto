@@ -757,6 +757,9 @@ message NoxActiveJobsRequest {
 }
 
 message NoxJobProgressEvent {
+  reserved 8;
+  reserved "executor";
+
   string job_id = 1;
   string job_type = 2;          // "audio_stt", "sound_classifier", "song_recognize", "sticker_map", "sticker_reduce", "embedding", "sticker_pack_analysis", "studio"
   int64 chat_id = 3;
@@ -764,9 +767,11 @@ message NoxJobProgressEvent {
   double progress = 5;          // 0.0 .. 1.0
   string details = 6;
   int64 elapsed_ms = 7;
-  string executor = 8;          // studio only: "vm" (chat sandbox VM) or "bwrap" (host jail)
   int32 continues = 9;
   int64 resume_expires_in_s = 10;
+  double vm_cpu_s = 11;          // studio only: CPU seconds this job used in the chat VM so far
+  double chat_cpu_used_s = 12;   // CPU seconds the chat's VM used today (Nox + Studio)
+  int64 chat_cpu_limit_s = 13;   // the chat's daily CPU budget; 0 = unknown
 }
 
 message NoxStudioSandboxSettings {
@@ -777,7 +782,9 @@ message NoxStudioSandboxSettings {
 }
 
 message NoxStudioSettings {
-  string executor = 1;          // configured studio.executor: auto | vm | bwrap
+  reserved 1;
+  reserved "executor";
+
   bool copy_to_sandbox = 2;
   NoxStudioSandboxSettings sandbox = 3;
   int32 review_inline_sheets = 4;
