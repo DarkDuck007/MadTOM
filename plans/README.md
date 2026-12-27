@@ -17,6 +17,7 @@ Start a plan's folder on the day the plan is approved. Later changes to it go in
 
 | Date | Plan | Status |
 |---|---|---|
+| 2026-12-28 | [SlideForge on OpenCode instead of agy](2026-12-28-slideforge-opencode/README.md) | deployed |
 | 2026-12-28 | [Speech recognition on TinyASR](2026-12-28-tinyasr-stt/README.md) | deployed |
 | 2026-12-05 | [Per-user / per-chat overrides for every quota, Studio picker](2026-12-05-quota-overrides-all/README.md) | in progress |
 | 2026-12-03 | [Nox moderation: forgiveness ladder + group admin (channels later)](2026-12-03-nox-admin-channels/README.md) | in progress |
