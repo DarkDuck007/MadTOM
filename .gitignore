@@ -107,3 +107,7 @@ wg*.conf
 *.tfstate
 *.tfstate.*
 .terraform/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
