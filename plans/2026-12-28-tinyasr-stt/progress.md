@@ -13,3 +13,7 @@
   packages in the local environment), so the tp1 run decides.
 - 2026-12-28: deployed (NoxChat 9ce125e). On tp1 3 tests fail, the same 3 as on the previous commit. Clips of 10.6 s and
   17 s took 0.6 s and 0.9 s, model loading included.
+- 2026-12-28: compared larger and Persian-tuned models; the user chose to keep the stock `en-fa` model because it makes
+  fewer big mistakes. Word error rate on 25 FLEURS clips and time per minute of audio (dev machine, 2 threads):
+  stock 10.3%, 0.9 s; Shenava v1.6 10.1%, 0.9 s; Shenava conversational 13.0%, 0.9 s; Persian Whisper turbo 10.1%, 27 s;
+  Nemotron 0.6B Persian 14.7%, 7.2 s; Shenava Koochik 17.3%, 0.9 s. The Shenava v1.x files are drop-in `en-fa` replacements.
