@@ -261,7 +261,6 @@ public class SfTabRefreshTests
         Assert.Equal("pptx", (string?)node["output_format"]);
         Assert.Equal("Example deck", (string?)node["title"]);
         Assert.Equal("A short deck about solar energy", (string?)node["prompt"]);
-        Assert.False((bool)node["ai_images"]!);
         Assert.True((bool)node["web"]!);
         Assert.IsType<JsonArray>(node["inputs"]);
     }

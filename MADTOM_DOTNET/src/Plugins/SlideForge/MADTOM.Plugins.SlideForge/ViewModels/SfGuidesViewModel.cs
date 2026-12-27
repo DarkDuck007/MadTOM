@@ -38,7 +38,6 @@ public sealed partial class SfGuidesViewModel : ObservableObject
   "extra": null,
   "pages_min": null,
   "pages_max": null,
-  "ai_images": false,
   "web": true,
   "inputs": [],
   "parent_job_id": null

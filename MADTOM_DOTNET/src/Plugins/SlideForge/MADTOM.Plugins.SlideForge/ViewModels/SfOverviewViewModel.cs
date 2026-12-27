@@ -66,7 +66,7 @@ public sealed partial class SfOverviewViewModel : ObservableObject
     [ObservableProperty] private int _jobsWaitingInput;
     [ObservableProperty] private bool _bridgeOk;
     [ObservableProperty] private bool _sandboxOk;
-    [ObservableProperty] private bool _agyOk;
+    [ObservableProperty] private bool _studioOk;
     [ObservableProperty] private int _quotaUsed7dTotal;
 
     [ObservableProperty] private bool _isBusy;
@@ -96,13 +96,13 @@ public sealed partial class SfOverviewViewModel : ObservableObject
     public string AvgDurationDisplay => $"{AvgDurationS7d:F1}s";
     public string BridgeBadge => BridgeOk ? "ONLINE" : "OFFLINE";
     public string SandboxBadge => SandboxOk ? "ONLINE" : "OFFLINE";
-    public string AgyBadge => AgyOk ? "ONLINE" : "OFFLINE";
+    public string StudioBadge => StudioOk ? "ONLINE" : "OFFLINE";
 
     partial void OnFailureRate7dChanged(double value) => OnPropertyChanged(nameof(FailureRateDisplay));
     partial void OnAvgDurationS7dChanged(double value) => OnPropertyChanged(nameof(AvgDurationDisplay));
     partial void OnBridgeOkChanged(bool value) => OnPropertyChanged(nameof(BridgeBadge));
     partial void OnSandboxOkChanged(bool value) => OnPropertyChanged(nameof(SandboxBadge));
-    partial void OnAgyOkChanged(bool value) => OnPropertyChanged(nameof(AgyBadge));
+    partial void OnStudioOkChanged(bool value) => OnPropertyChanged(nameof(StudioBadge));
 
     partial void OnSelectedTimeframeChanged(SfTimeframeOption value)
     {
@@ -236,8 +236,8 @@ public sealed partial class SfOverviewViewModel : ObservableObject
         if (m.TryGetValue("sandbox_ok", out double sandboxVal))
             SandboxOk = sandboxVal >= 0.5;
 
-        if (m.TryGetValue("agy_ok", out double agyVal))
-            AgyOk = agyVal >= 0.5;
+        if (m.TryGetValue("studio_ok", out double studioVal))
+            StudioOk = studioVal >= 0.5;
 
         if (m.TryGetValue("quota_used_7d_total", out double quotaVal))
             QuotaUsed7dTotal = (int)Math.Round(quotaVal);

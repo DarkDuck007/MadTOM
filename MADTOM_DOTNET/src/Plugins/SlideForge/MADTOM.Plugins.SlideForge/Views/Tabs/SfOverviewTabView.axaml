@@ -92,7 +92,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <TextBlock Text="{Binding BridgeBadge, StringFormat='Bridge: {0}'}" FontSize="11" FontWeight="SemiBold"/>
                                         <TextBlock Text="{Binding SandboxBadge, StringFormat='Sandbox: {0}'}" FontSize="11" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding AgyBadge, StringFormat='Agy: {0}'}" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding StudioBadge, StringFormat='Studio: {0}'}" FontSize="11" FontWeight="SemiBold"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding UsersTotal, StringFormat='Total Users: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
