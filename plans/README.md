@@ -17,6 +17,7 @@ Start a plan's folder on the day the plan is approved. Later changes to it go in
 
 | Date | Plan | Status |
 |---|---|---|
+| 2026-12-30 | [Local Telegram Bot API server for all three bots](2026-12-30-local-bot-api/README.md) | deployed |
 | 2026-12-28 | [SlideForge on OpenCode instead of agy](2026-12-28-slideforge-opencode/README.md) | deployed |
 | 2026-12-28 | [Speech recognition on TinyASR](2026-12-28-tinyasr-stt/README.md) | deployed |
 | 2026-12-05 | [Per-user / per-chat overrides for every quota, Studio picker](2026-12-05-quota-overrides-all/README.md) | in progress |
