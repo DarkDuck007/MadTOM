@@ -6,7 +6,8 @@
 - [x] Cleanup code (daemon `expire`, `src/sandbox/cleanup.py`), tests
 - [x] tp1: daemon, image, NoxChat, 1.9 GB check
 - [x] tp2: daemon, image, SlideForge, 1.9 GB check
-- [ ] Cleanup turned on (`inactive_days: 7`, `left_days: 7`): the first round deletes about 62 VMs with their files
+- [x] Cleanup turned on (`inactive_days: 7`, `left_days: 7`)
+- [x] Old VM images deleted (`sandbox.keep_images: 2`)
 
 ## Log (2026-12-30, JST)
 - Survey on tp1: 138 chat VMs. With 7/7 days, 59 would go for inactivity (51 DMs, 8 groups) and 3 because Nox left;
@@ -25,3 +26,7 @@
   the idle check did not count, and nothing sent it again. Fixed in 9bee344 (unsent results go out at the next start,
   deploy.sh counts them as active); the file arrived at 18:50:36.
 - Dry run of the cleanup code on live data: 62 VMs, 2.7 GB. Still off, waiting for the user's go-ahead.
+- 19:09 (user approved both) nox-sandbox with `keep_images` and NoxChat 6faaa00 live on tp1. 14 old images and their pool
+  snapshots deleted, 30 GB. First cleanup round run by hand right after: 62 VMs with their backups, 138 -> 76, about 19 GB.
+  Disk 70% -> 45%. From now on hourly, both.
+- tp2 (SlideForge) has neither: 51 VMs, 4 images (3 old, 8.4 GB). Its daemon predates `keep_images`; replace it before adding the key.

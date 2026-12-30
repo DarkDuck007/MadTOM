@@ -29,6 +29,9 @@ removed), 0 = never. NoxChat picks the chats, because it knows messages and memb
 checks its own record of use and accepts only the configured number of days, so the bot cannot delete an active VM.
 Deletions show as `cleanup` rows in MADTOM Studio's sandbox runs.
 
+Old VM images: `sandbox.keep_images` (0 = keep all). Hourly, the daemon deletes images older than the current one, except the
+newest working ones up to that number and any used by a VM or a hibernated snapshot.
+
 ## Deploy order
 
 The daemon reads the `sandbox:` section strictly and falls back to defaults on an unknown key, so the new binary goes
