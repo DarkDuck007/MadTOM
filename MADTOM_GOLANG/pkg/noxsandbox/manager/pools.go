@@ -218,6 +218,7 @@ func (manager *Manager) Rebuild() error {
 }
 
 func (manager *Manager) scheduled(ctx context.Context) {
+	manager.pruneImages()
 	cfg, now := manager.Config().Sandbox, manager.now()
 	date := now.Format("2006-01-02")
 	if now.Format("15:04") == cfg.LibraryRequests.RebuildWindowLocal && manager.lastBuildDay != date && manager.image.Pending() {

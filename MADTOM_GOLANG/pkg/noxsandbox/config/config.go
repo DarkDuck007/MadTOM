@@ -137,6 +137,7 @@ type Sandbox struct {
 	MaxFileBytes                int64           `yaml:"max_file_bytes"`     // one file moved by /files/raw
 	MaxFileTransfers            int             `yaml:"max_file_transfers"` // at the same time, all chats
 	Cleanup                     Cleanup         `yaml:"cleanup"`
+	KeepImages                  int             `yaml:"keep_images"` // with the current one; 0 = delete none
 	MaxFileListEntries          int             `yaml:"max_file_list_entries"`
 	MaxTextViewBytes            int             `yaml:"max_text_view_bytes"`
 	PreviewMaxPx                int             `yaml:"preview_max_px"`
@@ -337,7 +338,8 @@ func (cfg Sandbox) ChatMode() string {
 func (cfg Sandbox) valid() bool {
 	_, err := time.Parse("15:04", cfg.LibraryRequests.RebuildWindowLocal)
 	mode := cfg.ChatMode()
-	if cfg.MaxFileBytes <= 0 || cfg.MaxFileTransfers <= 0 || cfg.Cleanup.InactiveDays < 0 || cfg.Cleanup.LeftDays < 0 {
+	if cfg.MaxFileBytes <= 0 || cfg.MaxFileTransfers <= 0 || cfg.Cleanup.InactiveDays < 0 || cfg.Cleanup.LeftDays < 0 ||
+		cfg.KeepImages < 0 || cfg.KeepImages == 1 { // a VM may start on the previous image just as a build ends
 		return false
 	}
 	return err == nil && (mode == "all" || mode == "whitelist" || mode == "none") && cfg.BackupHourLocal >= 0 && cfg.BackupHourLocal < 24 && cfg.DiskWatermarkPercent <= 100 &&
