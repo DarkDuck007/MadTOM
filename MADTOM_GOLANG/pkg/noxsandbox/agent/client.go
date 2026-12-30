@@ -117,6 +117,8 @@ func responseLimit(op string, fields map[string]any) int64 {
 		return overhead + 4096*int64(len(files))
 	case "get_files":
 		return overhead + 4*((bounded("max_total_bytes")+2)/3) + 8192*min(bounded("max_files"), 2048)
+	case "get_chunk":
+		return overhead + 4*((bounded("max_bytes")+2)/3)
 	case "list", "manifest":
 		return overhead + 8192*bounded("max_entries")
 	case "read_text":
@@ -270,6 +272,40 @@ func (client Client) GetFiles(ctx context.Context, paths []string, maxBytes, max
 		return Files{}, err
 	}
 	return response.Files, validate(response.envelope, false)
+}
+
+// PutChunk appends data at offset to an upload named by token; final puts the finished file at path.
+func (client Client) PutChunk(ctx context.Context, path, token string, offset, size int64, data []byte, final bool) error {
+	return simple(ctx, client, "put_chunk", map[string]any{"path": path, "token": token, "offset": offset, "size": size, "data_b64": data, "final": final})
+}
+
+// AbortPut deletes what an unfinished upload left behind.
+func (client Client) AbortPut(ctx context.Context, path, token string) error {
+	return simple(ctx, client, "put_chunk", map[string]any{"path": path, "token": token, "offset": 0, "size": 0, "abort": true})
+}
+
+type Chunk struct {
+	Size    int64  `json:"size"`
+	MTimeNS int64  `json:"mtime_ns"`
+	Data    []byte `json:"data_b64"`
+}
+
+func (client Client) GetChunk(ctx context.Context, path string, offset int64, maxBytes int) (Chunk, error) {
+	var response struct {
+		envelope
+		Chunk
+	}
+	err := exchange(ctx, client, "get_chunk", map[string]any{"path": path, "offset": offset, "max_bytes": maxBytes}, &response)
+	if err != nil {
+		return Chunk{}, err
+	}
+	if err := validate(response.envelope, false); err != nil {
+		return Chunk{}, err
+	}
+	if response.Size < 0 || len(response.Data) > maxBytes {
+		return Chunk{}, &ProtocolError{"invalid chunk"}
+	}
+	return response.Chunk, nil
 }
 
 type Entry struct {

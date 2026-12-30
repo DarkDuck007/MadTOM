@@ -45,6 +45,7 @@ type Manager struct {
 	workers         sync.WaitGroup
 	started, closed bool
 	lastBuildDay    string
+	transfers       int // running PutFile/GetFile calls
 	lastCPUSweep    time.Time
 }
 

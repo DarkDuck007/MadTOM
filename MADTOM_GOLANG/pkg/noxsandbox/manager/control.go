@@ -29,7 +29,26 @@ func (manager *Manager) Touch(chatID int64) string {
 	return "cold"
 }
 
+// lastUsed is when the chat last ran something; volumes older than that record fall back to their file time.
+func (manager *Manager) lastUsed(chat *chat) time.Time {
+	if chat.meta.LastUsed.IsZero() {
+		if info, err := os.Stat(manager.volume(chat.id)); err == nil {
+			return info.ModTime()
+		}
+	}
+	return chat.meta.LastUsed
+}
+
 func (manager *Manager) Action(ctx context.Context, chatID int64, action string) error {
+	return manager.act(ctx, chatID, action, nil)
+}
+
+// wipe deletes everything of a chat unless it was used after `unused`.
+func (manager *Manager) wipe(ctx context.Context, chatID int64, unused time.Time) error {
+	return manager.act(ctx, chatID, "wipe", &unused)
+}
+
+func (manager *Manager) act(ctx context.Context, chatID int64, action string, unused *time.Time) error {
 	ctx, finish, err := manager.operation(ctx)
 	if err != nil {
 		return err
@@ -67,6 +86,10 @@ func (manager *Manager) Action(ctx context.Context, chatID int64, action string)
 	if action == "wipe" && (chat.active > 0 || chat.jobs > 0) {
 		manager.mu.Unlock()
 		return Err("busy", "chat is in use")
+	}
+	if unused != nil && manager.lastUsed(chat).After(*unused) {
+		manager.mu.Unlock()
+		return Err("busy", "the VM was used recently")
 	}
 	manager.setState(chat, "stopping")
 	manager.mu.Unlock()

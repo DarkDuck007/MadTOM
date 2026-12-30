@@ -101,6 +101,14 @@ type TTS struct {
 	RequestTimeoutSeconds int  `yaml:"request_timeout_seconds"`
 }
 
+// Cleanup removes the VMs (disk, snapshot, backups) of chats nobody uses. NoxChat picks the chats, because only it
+// sees messages and membership; the daemon refuses any VM that was used more recently than these ages. 0 = never.
+type Cleanup struct {
+	InactiveDays         int `yaml:"inactive_days"`
+	LeftDays             int `yaml:"left_days"`
+	CheckIntervalMinutes int `yaml:"check_interval_minutes"` // used by NoxChat
+}
+
 type Sandbox struct {
 	Enabled       bool    `yaml:"enabled"`
 	SocketPath    string  `yaml:"socket_path"`
@@ -126,6 +134,9 @@ type Sandbox struct {
 	MaxInputBytes               int             `yaml:"max_input_bytes"`
 	MaxExportBytes              int             `yaml:"max_export_bytes"`
 	MaxExportFiles              int             `yaml:"max_export_files"`
+	MaxFileBytes                int64           `yaml:"max_file_bytes"`     // one file moved by /files/raw
+	MaxFileTransfers            int             `yaml:"max_file_transfers"` // at the same time, all chats
+	Cleanup                     Cleanup         `yaml:"cleanup"`
 	MaxFileListEntries          int             `yaml:"max_file_list_entries"`
 	MaxTextViewBytes            int             `yaml:"max_text_view_bytes"`
 	PreviewMaxPx                int             `yaml:"preview_max_px"`
@@ -166,6 +177,7 @@ func Defaults() Sandbox {
 		WarmSeconds: 300, Hibernate: true, HibernateTTLHours: 24, MaxSessionLifetimeMinutes: 60,
 		ExecTimeoutSeconds: 120, ExecTimeoutMaxSeconds: 600, BackgroundTimeoutMaxSeconds: 1800, MaxBackgroundJobsPerChat: 2,
 		MaxOutputBytes: 65536, MaxInputBytes: 52428800, MaxExportBytes: 52428800, MaxExportFiles: 20,
+		MaxFileBytes: 2097152000, MaxFileTransfers: 4, Cleanup: Cleanup{CheckIntervalMinutes: 60},
 		MaxFileListEntries: 2000, MaxTextViewBytes: 262144, PreviewMaxPx: 1600, DailyCPUSecondsPerChat: 3600,
 		SnapshotQuotaMBPerChat: 2048, BackupsKeep: 3, BackupHourLocal: 4, DiskWatermarkPercent: 90,
 		Global: Global{8, 8192, 30}, DiskIndexEntries: 15,
@@ -325,6 +337,9 @@ func (cfg Sandbox) ChatMode() string {
 func (cfg Sandbox) valid() bool {
 	_, err := time.Parse("15:04", cfg.LibraryRequests.RebuildWindowLocal)
 	mode := cfg.ChatMode()
+	if cfg.MaxFileBytes <= 0 || cfg.MaxFileTransfers <= 0 || cfg.Cleanup.InactiveDays < 0 || cfg.Cleanup.LeftDays < 0 {
+		return false
+	}
 	return err == nil && (mode == "all" || mode == "whitelist" || mode == "none") && cfg.BackupHourLocal >= 0 && cfg.BackupHourLocal < 24 && cfg.DiskWatermarkPercent <= 100 &&
 		cfg.BackupsKeep >= 0 && cfg.TempVM.PoolSize >= 0 && cfg.PreVM.PoolSize >= 0 && cfg.DiskIndexEntries >= 0 && cfg.Global.QueueTimeoutSeconds >= 0 &&
 		positive(cfg.ChatVM.MemMB, cfg.ChatVM.VCPUs, cfg.ChatVM.CPUQuotaPercent, cfg.ChatVM.DiskGB, cfg.ChatVM.DiskBwMBs, cfg.ChatVM.DiskIOPS, cfg.ChatVM.PidsMax,

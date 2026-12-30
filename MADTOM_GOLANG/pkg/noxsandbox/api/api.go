@@ -56,7 +56,7 @@ func failure(writer http.ResponseWriter, err error) {
 		service = &manager.Error{Code: "internal", Message: "internal service error"}
 	}
 	status := map[string]int{"bad_request": 400, "forbidden": 403, "not_found": 404, "busy": 409, "capacity": 503, "quota_exceeded": 429,
-		"timeout": 504, "vm_failed": 502, "too_large": 413, "disabled": 503, "internal": 500}[service.Code]
+		"timeout": 504, "vm_failed": 502, "too_large": 413, "disabled": 503, "old_image": 409, "disk_quota": 507, "internal": 500}[service.Code]
 	if status == 0 {
 		status = 500
 	}
@@ -115,6 +115,9 @@ func (handler *handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		}
 	}
 	body, err := handler.route(writer, request)
+	if err == errStreamed {
+		return
+	}
 	if err != nil {
 		failure(writer, err)
 		return
@@ -327,6 +330,18 @@ func (handler *handler) chat(writer http.ResponseWriter, request *http.Request, 
 			return nil, err
 		}
 		return mgr.Export(ctx, id, body.Paths)
+	case "PUT files/raw":
+		return handler.putFile(writer, request, id)
+	case "GET files/raw":
+		return nil, handler.getFile(writer, request, id)
+	case "POST expire":
+		var body struct {
+			IdleDays int `json:"idle_days"`
+		}
+		if err := decode(&body); err != nil {
+			return nil, err
+		}
+		return ok, mgr.Expire(ctx, id, body.IdleDays)
 	case "GET backups":
 		backups, err := mgr.Backups(id)
 		return object{"backups": backups}, err

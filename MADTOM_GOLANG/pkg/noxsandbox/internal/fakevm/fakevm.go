@@ -27,6 +27,7 @@ import (
 type Volume struct {
 	mu    sync.Mutex
 	Files map[string][]byte
+	MTime int64 // reported by get_chunk for every file
 }
 
 func (v *Volume) snapshot() map[string][]byte {
@@ -52,6 +53,8 @@ type Backend struct {
 	ExecHook func(m *Machine, req map[string]any) (resp map[string]any, handled bool)
 	// CPU seconds reported per machine per exec call.
 	CPUPerExec float64
+	OldImage   bool // the guest agent does not know the chunk ops
+	DiskFree   int  // refuse larger uploads when > 0
 	seq        atomic.Int64
 }
 
@@ -298,6 +301,8 @@ func (m *Machine) handle(req map[string]any) map[string]any {
 		return map[string]any{"ok": true, "written": written}
 	case "get_files":
 		return m.getFiles(req)
+	case "put_chunk", "get_chunk":
+		return m.chunk(op, req)
 	case "list", "manifest":
 		files := m.vol.snapshot()
 		var entries []map[string]any
@@ -491,6 +496,46 @@ func (m *Machine) getFiles(req map[string]any) map[string]any {
 		}
 	}
 	return map[string]any{"ok": true, "files": out, "skipped": skipped}
+}
+
+// chunk mirrors the guest agent: uploads collect under a temp name and are renamed when final.
+func (m *Machine) chunk(op string, req map[string]any) map[string]any {
+	if m.b.OldImage {
+		return map[string]any{"ok": false, "error": "unknown_op: " + op}
+	}
+	offset, _ := req["offset"].(float64)
+	m.vol.mu.Lock()
+	defer m.vol.mu.Unlock()
+	if op == "get_chunk" {
+		data, ok := m.vol.Files[str(req["path"])]
+		if !ok {
+			return map[string]any{"ok": false, "error": "not_found"}
+		}
+		limit, _ := req["max_bytes"].(float64)
+		part := data[min(int(offset), len(data)):min(int(offset+limit), len(data))]
+		return map[string]any{"ok": true, "size": len(data), "mtime_ns": m.vol.MTime, "data_b64": base64.StdEncoding.EncodeToString(part)}
+	}
+	if m.readOnly() {
+		return map[string]any{"ok": false, "error": "read_only"}
+	}
+	temp := path.Join(path.Dir(str(req["path"])), ".nox-upload-"+str(req["token"]))
+	if abort, _ := req["abort"].(bool); abort {
+		delete(m.vol.Files, temp)
+		return map[string]any{"ok": true}
+	}
+	if size, _ := req["size"].(float64); m.b.DiskFree > 0 && int(size) > m.b.DiskFree {
+		return map[string]any{"ok": false, "error": "disk_full"}
+	}
+	if int(offset) != len(m.vol.Files[temp]) {
+		return map[string]any{"ok": false, "error": "bad_request: chunk out of order"}
+	}
+	data, _ := base64.StdEncoding.DecodeString(str(req["data_b64"]))
+	m.vol.Files[temp] = append(m.vol.Files[temp], data...)
+	if final, _ := req["final"].(bool); final {
+		m.vol.Files[str(req["path"])] = m.vol.Files[temp]
+		delete(m.vol.Files, temp)
+	}
+	return map[string]any{"ok": true}
 }
 
 // SetFile writes directly into a machine's volume (test setup).

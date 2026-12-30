@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/DarkDuck007/madtom/pkg/noxsandbox/agent"
@@ -145,6 +146,11 @@ func guestError(err error) error {
 			return Err("too_large", "guest file exceeds the size limit")
 		case "forbidden", "read_only":
 			return Err("forbidden", "guest operation was refused")
+		case "disk_full":
+			return Err("disk_quota", "not enough free space in /data")
+		}
+		if strings.HasPrefix(remote.Message, "unknown_op") {
+			return Err("old_image", "this VM runs an older image; restart it")
 		}
 	}
 	return Err("vm_failed", "guest operation failed")
