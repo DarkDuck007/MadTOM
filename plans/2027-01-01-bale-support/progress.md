@@ -42,3 +42,8 @@
   5 tests fail as on the live version; the database upgrade was rehearsed on a copy (0.6 s, three new tables, no row changed).
 - 2027-01-02 00:45 JST: NoxChat cf74c8d and the probe live on tp1, polling both messengers. The first start crashed on a missing export
   (`links.load`, no test ran `main()`); fixed within a minute, and a test now checks such names.
+- 2027-01-02, after the first real sync (by the owner): Nox said it had lost the Telegram channel and its crons. It looked them up
+  with the Bale ids. Fixed for channels, `transfer_files`, crons, preprocessors, `ignore_user`, tips and the moderation context
+  (`tests/test_merged_tools.py`). Also fixed: `getChat` with incomplete gift types, Telegram asked about Bale users, بله in Persian.
+- The 17-hour channel check was not lost by this: on 2026-12-17 Nox recreated it and then deleted its preprocessor, which cancels
+  the cron. The `preprocessor` tool now answers with `also_cancelled_crons`.
