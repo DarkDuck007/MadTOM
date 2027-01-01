@@ -31,6 +31,8 @@ public sealed partial class ChatGroupModel : ObservableObject
         ChatType.StartsWith("guest", StringComparison.OrdinalIgnoreCase) ||
         (ChatId.HasValue && ChatId.Value >= GuestChatIdMin && ChatId.Value <= GuestChatIdMax);
 
+    public bool IsBale => ChatId.HasValue && NoxMessengers.IsBale(ChatId.Value);
+
     public bool HasChatId => ChatId.HasValue;
     public string ChatIdText => ChatId.HasValue ? ChatId.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
     public string ChatIdDisplay => ChatId.HasValue ? ChatId.Value.ToString(CultureInfo.InvariantCulture)

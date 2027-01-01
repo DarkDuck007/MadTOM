@@ -94,7 +94,7 @@ Monitors in-flight and historical background sub-agent jobs:
 - **Operator Controls**: View execution duration, error logs, queued vs. active counters, and retry failed jobs.
 
 ### Workspace 7: 🐞 Debug (`RawLogsApiTabView`)
-Diagnostic logging, API payload interception, chat trace inspection, developer notes, moderation, and channels, organized into six sub-tabs:
+Diagnostic logging, API payload interception, chat trace inspection, developer notes, moderation, channels, and messenger links, organized into seven sub-tabs:
 
 #### Sub-Tab 1: 📜 Bot Logs (Virtual Zstd)
 - **Virtual Log View**: Embedded `VirtualLogViewControl` rendering monotonic log sequence numbers directly from zstd-compressed in-memory client cache.
@@ -128,6 +128,13 @@ Diagnostic logging, API payload interception, chat trace inspection, developer n
 - Notes Nox sends to the developer with its `message_dev` tool (free-form reason: bug, user_message, request, ...), via `ListDevNotes` / `DevNoteAction`. Each note is also pinged to one Telegram recipient (`dev_notes.telegram_recipient_id`).
 - Status filter (open / received / closed / all) with counts; the sub-tab header shows the open count. Mark received, close, reopen, delete.
 - **Reply**: *Add to its next turn* stores the reply for Nox's next turn in that chat; *Wake Nox in that chat now* starts a turn immediately. Each reply shows whether Nox has seen it. Studio notes (chat 0) take next-turn replies only.
+- Polls every 60 s while the sub-tab is visible.
+
+#### Sub-Tab 7: 🔗 Links
+- The messengers Nox is on (Telegram, Bale) and whether each one is connected, not reachable yet, rejected its token, or is off, via `ListChatLinks`.
+- Chats linked over both with `/sync`: both sides, one conversation or separate ones, whose VM they use, who asked for the link and who confirmed it.
+- **Merge / Isolate** and **Unlink** (asks first) go through `ChatLinkAction`. NoxChat refuses while Nox is working in the VM.
+- Chats on Bale carry a `BALE` badge in the Chats sidebar. NoxChat's `docs/bale.md` explains linking.
 - Polls every 60 s while the sub-tab is visible.
 
 ### LLM Sessions (`AgySessionsTabView`)

@@ -148,6 +148,10 @@ service NoxChatControlService {
   rpc ListChannelLog(NoxListChannelLogRequest) returns (NoxListChannelLogResponse);
   rpc ChannelAdminAction(NoxChannelAdminActionRequest) returns (NoxChannelAdminActionResponse);
   rpc GetChannelSpace(NoxGetChannelSpaceRequest) returns (NoxGetChannelSpaceResponse);
+
+  // Links (Debug → Links): the messengers Nox is on, and chats linked over Telegram and Bale with /sync
+  rpc ListChatLinks(NoxListChatLinksRequest) returns (NoxListChatLinksResponse);
+  rpc ChatLinkAction(NoxChatLinkActionRequest) returns (NoxChatLinkActionResponse);
 }
 
 // ------------------------------------------------------------------------------
@@ -2296,3 +2300,37 @@ message NoxGetChannelSpaceResponse {
   repeated NoxChannelLogEntry actions = 8;   // transfer and space/<tool> actions, newest first
   string error = 9;
 }
+
+message NoxMessenger {
+  string name = 1;             // telegram | bale
+  string state = 2;            // on | waiting (not reachable yet) | failed (token rejected) | off (no token, or switched off)
+  string username = 3;
+}
+
+// Bale chats have ids of their own ranges: 4.5e15 and up for people, -1e14 down to -8e15 (exclusive) for groups.
+message NoxChatLink {
+  int64 id = 1;
+  string kind = 2;             // dm | group
+  string mode = 3;             // merge (one conversation) | isolate (separate ones, shared memory)
+  int64 telegram_chat_id = 4;
+  string telegram_name = 5;
+  int64 bale_chat_id = 6;
+  string bale_name = 7;
+  int64 vm_home_chat_id = 8;   // the chat whose VM both use
+  bool vm_merging = 9;         // Nox still copies the other VM's files over
+  string created_at = 10;
+  int64 created_by = 11;       // asked for the code
+  int64 confirmed_by = 12;     // confirmed it on the other messenger
+}
+
+message NoxListChatLinksRequest { string node_id = 1; }
+message NoxListChatLinksResponse {
+  repeated NoxMessenger messengers = 1;
+  repeated NoxChatLink links = 2;
+  bool links_enabled = 3;      // config links.enabled
+  bool can_merge = 4;          // false: the history mode keeps merged chats separate for now
+  string error = 5;
+}
+
+message NoxChatLinkActionRequest { string node_id = 1; int64 id = 2; string action = 3; } // unlink | merge | isolate
+message NoxChatLinkActionResponse { bool ok = 1; string error = 2; }

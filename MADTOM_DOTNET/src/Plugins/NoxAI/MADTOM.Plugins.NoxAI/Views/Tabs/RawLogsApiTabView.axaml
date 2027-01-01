@@ -430,12 +430,16 @@
                                                               Click="OnCopyTagClick"/>
                                                 </ContextMenu>
                                             </Grid.ContextMenu>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                                            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4">
+                                                <Border Grid.Column="1" IsVisible="{Binding IsBale}" Background="#3310B981" BorderBrush="#9910B981"
+                                                        BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="BALE" FontSize="8" FontWeight="Bold" Foreground="#34D399"/>
+                                                </Border>
                                                 <Border IsVisible="{Binding IsGuest}" Background="#33F59E0B" BorderBrush="#99F59E0B"
                                                         BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
                                                     <TextBlock Text="GUEST" FontSize="8" FontWeight="Bold" Foreground="#FBBF24"/>
                                                 </Border>
-                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                             </Grid>
                                             <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="10" FontFamily="{StaticResource MonoFontFamily}"
@@ -692,6 +696,11 @@
             <!-- Sub-Tab 6: Channels -->
             <TabItem Header="{Binding Channels.TabHeader}" FontSize="11">
                 <tabs:ChannelsTabView DataContext="{Binding Channels}"/>
+            </TabItem>
+
+            <!-- Sub-Tab 7: Links -->
+            <TabItem Header="{Binding Links.TabHeader}" FontSize="11">
+                <tabs:LinksTabView DataContext="{Binding Links}"/>
             </TabItem>
         </TabControl>
         <shared:UniversalModalControl x:Name="ImagePreviewModal" Grid.RowSpan="2"

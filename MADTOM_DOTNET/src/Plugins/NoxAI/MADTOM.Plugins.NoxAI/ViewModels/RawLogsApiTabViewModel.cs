@@ -223,6 +223,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
     public DevNotesTabViewModel DevNotes { get; }
     public ModerationTabViewModel Moderation { get; }
     public ChannelsTabViewModel Channels { get; }
+    public LinksTabViewModel Links { get; }
 
     public ObservableCollection<RawApiCallItemModel> RecentApiCalls { get; } = new();
 
@@ -260,6 +261,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         DevNotes = new DevNotesTabViewModel(_nodeManager);
         Moderation = new ModerationTabViewModel(_nodeManager);
         Channels = new ChannelsTabViewModel(_nodeManager);
+        Links = new LinksTabViewModel(_nodeManager);
         InitializeSearch();
         SelectedNode = _nodeManager.Nodes.FirstOrDefault();
     }
@@ -320,6 +322,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         DevNotes.SelectedNode = value;
         Moderation.SelectedNode = value;
         Channels.SelectedNode = value;
+        Links.SelectedNode = value;
 
         if (value != null)
         {
@@ -595,6 +598,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         DevNotes.IsActive = IsTabActive && SelectedSubViewIndex == 3;
         Moderation.IsActive = IsTabActive && SelectedSubViewIndex == 4;
         Channels.IsActive = IsTabActive && SelectedSubViewIndex == 5;
+        Links.IsActive = IsTabActive && SelectedSubViewIndex == 6;
     }
 
     public void EnsureDetailsLoaded(RawApiCallItemModel item)
@@ -1344,5 +1348,7 @@ public sealed partial class RawLogsApiTabViewModel : ObservableObject, IDisposab
         Moderation.Dispose();
         Channels.IsActive = false;
         Channels.Dispose();
+        Links.IsActive = false;
+        Links.Dispose();
     }
 }

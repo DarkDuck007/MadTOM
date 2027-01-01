@@ -109,6 +109,8 @@ const (
 	NoxChatControlService_ListChannelLog_FullMethodName             = "/madtom.v1.NoxChatControlService/ListChannelLog"
 	NoxChatControlService_ChannelAdminAction_FullMethodName         = "/madtom.v1.NoxChatControlService/ChannelAdminAction"
 	NoxChatControlService_GetChannelSpace_FullMethodName            = "/madtom.v1.NoxChatControlService/GetChannelSpace"
+	NoxChatControlService_ListChatLinks_FullMethodName              = "/madtom.v1.NoxChatControlService/ListChatLinks"
+	NoxChatControlService_ChatLinkAction_FullMethodName             = "/madtom.v1.NoxChatControlService/ChatLinkAction"
 )
 
 // NoxChatControlServiceClient is the client API for NoxChatControlService service.
@@ -234,6 +236,9 @@ type NoxChatControlServiceClient interface {
 	ListChannelLog(ctx context.Context, in *NoxListChannelLogRequest, opts ...grpc.CallOption) (*NoxListChannelLogResponse, error)
 	ChannelAdminAction(ctx context.Context, in *NoxChannelAdminActionRequest, opts ...grpc.CallOption) (*NoxChannelAdminActionResponse, error)
 	GetChannelSpace(ctx context.Context, in *NoxGetChannelSpaceRequest, opts ...grpc.CallOption) (*NoxGetChannelSpaceResponse, error)
+	// Links (Debug → Links): the messengers Nox is on, and chats linked over Telegram and Bale with /sync
+	ListChatLinks(ctx context.Context, in *NoxListChatLinksRequest, opts ...grpc.CallOption) (*NoxListChatLinksResponse, error)
+	ChatLinkAction(ctx context.Context, in *NoxChatLinkActionRequest, opts ...grpc.CallOption) (*NoxChatLinkActionResponse, error)
 }
 
 type noxChatControlServiceClient struct {
@@ -1171,6 +1176,26 @@ func (c *noxChatControlServiceClient) GetChannelSpace(ctx context.Context, in *N
 	return out, nil
 }
 
+func (c *noxChatControlServiceClient) ListChatLinks(ctx context.Context, in *NoxListChatLinksRequest, opts ...grpc.CallOption) (*NoxListChatLinksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxListChatLinksResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ListChatLinks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *noxChatControlServiceClient) ChatLinkAction(ctx context.Context, in *NoxChatLinkActionRequest, opts ...grpc.CallOption) (*NoxChatLinkActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NoxChatLinkActionResponse)
+	err := c.cc.Invoke(ctx, NoxChatControlService_ChatLinkAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NoxChatControlServiceServer is the server API for NoxChatControlService service.
 // All implementations must embed UnimplementedNoxChatControlServiceServer
 // for forward compatibility.
@@ -1294,6 +1319,9 @@ type NoxChatControlServiceServer interface {
 	ListChannelLog(context.Context, *NoxListChannelLogRequest) (*NoxListChannelLogResponse, error)
 	ChannelAdminAction(context.Context, *NoxChannelAdminActionRequest) (*NoxChannelAdminActionResponse, error)
 	GetChannelSpace(context.Context, *NoxGetChannelSpaceRequest) (*NoxGetChannelSpaceResponse, error)
+	// Links (Debug → Links): the messengers Nox is on, and chats linked over Telegram and Bale with /sync
+	ListChatLinks(context.Context, *NoxListChatLinksRequest) (*NoxListChatLinksResponse, error)
+	ChatLinkAction(context.Context, *NoxChatLinkActionRequest) (*NoxChatLinkActionResponse, error)
 	mustEmbedUnimplementedNoxChatControlServiceServer()
 }
 
@@ -1573,6 +1601,12 @@ func (UnimplementedNoxChatControlServiceServer) ChannelAdminAction(context.Conte
 }
 func (UnimplementedNoxChatControlServiceServer) GetChannelSpace(context.Context, *NoxGetChannelSpaceRequest) (*NoxGetChannelSpaceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetChannelSpace not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ListChatLinks(context.Context, *NoxListChatLinksRequest) (*NoxListChatLinksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListChatLinks not implemented")
+}
+func (UnimplementedNoxChatControlServiceServer) ChatLinkAction(context.Context, *NoxChatLinkActionRequest) (*NoxChatLinkActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ChatLinkAction not implemented")
 }
 func (UnimplementedNoxChatControlServiceServer) mustEmbedUnimplementedNoxChatControlServiceServer() {}
 func (UnimplementedNoxChatControlServiceServer) testEmbeddedByValue()                               {}
@@ -3194,6 +3228,42 @@ func _NoxChatControlService_GetChannelSpace_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NoxChatControlService_ListChatLinks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxListChatLinksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ListChatLinks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ListChatLinks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ListChatLinks(ctx, req.(*NoxListChatLinksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NoxChatControlService_ChatLinkAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NoxChatLinkActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NoxChatControlServiceServer).ChatLinkAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NoxChatControlService_ChatLinkAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NoxChatControlServiceServer).ChatLinkAction(ctx, req.(*NoxChatLinkActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NoxChatControlService_ServiceDesc is the grpc.ServiceDesc for NoxChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3548,6 +3618,14 @@ var NoxChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetChannelSpace",
 			Handler:    _NoxChatControlService_GetChannelSpace_Handler,
+		},
+		{
+			MethodName: "ListChatLinks",
+			Handler:    _NoxChatControlService_ListChatLinks_Handler,
+		},
+		{
+			MethodName: "ChatLinkAction",
+			Handler:    _NoxChatControlService_ChatLinkAction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

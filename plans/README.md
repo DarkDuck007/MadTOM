@@ -17,6 +17,7 @@ Start a plan's folder on the day the plan is approved. Later changes to it go in
 
 | Date | Plan | Status |
 |---|---|---|
+| 2027-01-01 | [Bale beside Telegram: NoxChat and GifSearcherBot](2027-01-01-bale-support/README.md) | in progress |
 | 2026-12-30 | [Files up to 2 GB down and 1 GB up; deleting unused chat VMs](2026-12-30-large-files-vm-cleanup/README.md) | deployed |
 | 2026-12-30 | [Local Telegram Bot API server for all three bots](2026-12-30-local-bot-api/README.md) | deployed |
 | 2026-12-28 | [SlideForge on OpenCode instead of agy](2026-12-28-slideforge-opencode/README.md) | deployed |

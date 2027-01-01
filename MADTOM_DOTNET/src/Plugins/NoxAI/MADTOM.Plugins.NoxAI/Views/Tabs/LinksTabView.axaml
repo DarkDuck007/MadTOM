@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:MADTOM.Plugins.NoxAI.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
+             x:Class="MADTOM.Plugins.NoxAI.Views.Tabs.LinksTabView"
+             x:Name="Root"
+             x:DataType="vm:LinksTabViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.state">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.state.on">
+            <Setter Property="Foreground" Value="#34D399"/>
+        </Style>
+        <Style Selector="TextBlock.state.problem">
+            <Setter Property="Foreground" Value="#FBBF24"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,8,0,0" RowSpacing="10">
+        <!-- Messengers -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <ItemsControl ItemsSource="{Binding Messengers}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MessengerRow">
+                        <Border Classes="card" Margin="0,0,8,0">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Classes="state" Classes.on="{Binding IsOn}" Classes.problem="{Binding IsProblem}"
+                                           Text="{Binding StateDisplay}"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Grid.Column="1" Command="{Binding RefreshCommand}" Content="🔄 Refresh"
+                    Padding="8,4" FontSize="11" VerticalAlignment="Top"/>
+        </Grid>
+
+        <TextBlock Grid.Row="1" Text="{Binding Note}" FontSize="11" TextWrapping="Wrap" Foreground="#FBBF24"
+                   IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+        <!-- Linked chats -->
+        <ScrollViewer Grid.Row="2">
+            <ItemsControl ItemsSource="{Binding Links}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatLinkRow">
+                        <Border Classes="card" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="4">
+                                    <WrapPanel>
+                                        <TextBlock Text="{Binding TelegramDisplay, StringFormat='Telegram: {0}'}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="  ↔  " FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock Text="{Binding BaleDisplay, StringFormat='Bale: {0}'}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </WrapPanel>
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap">
+                                        <Run Text="{Binding Kind}"/><Run Text=" · "/><Run Text="{Binding ModeDisplay}"/><Run Text=" · "/><Run Text="{Binding VmDisplay}"/>
+                                    </TextBlock>
+                                    <TextBlock Classes="muted" TextWrapping="Wrap">
+                                        <Run Text="{Binding CreatedDisplay}"/><Run Text=" · "/><Run Text="{Binding PeopleDisplay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="Each chat keeps what came from it. Unlink?" FontSize="11" VerticalAlignment="Center"
+                                               Foreground="#FBBF24" IsVisible="{Binding IsConfirmingUnlink}"/>
+                                    <Button Content="{Binding ToggleModeText}" Padding="8,4" FontSize="11"
+                                            IsVisible="{Binding !IsConfirmingUnlink}"
+                                            Command="{Binding #Root.((vm:LinksTabViewModel)DataContext).ToggleModeCommand}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="Cancel" Padding="8,4" FontSize="11" IsVisible="{Binding IsConfirmingUnlink}"
+                                            Command="{Binding #Root.((vm:LinksTabViewModel)DataContext).CancelUnlinkCommand}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="Unlink" Padding="8,4" FontSize="11"
+                                            Command="{Binding #Root.((vm:LinksTabViewModel)DataContext).UnlinkCommand}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" FontSize="11" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+    </Grid>
+</UserControl>

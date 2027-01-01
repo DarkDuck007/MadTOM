@@ -1002,6 +1002,32 @@ func (s *Server) GetChannelSpace(ctx context.Context, req *madtomv1.NoxGetChanne
 	return &resp, nil
 }
 
+// Links (Debug → Links): messengers and chats linked over Telegram and Bale
+
+func (s *Server) ListChatLinks(ctx context.Context, req *madtomv1.NoxListChatLinksRequest) (*madtomv1.NoxListChatLinksResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("links_list", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxListChatLinksResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
+func (s *Server) ChatLinkAction(ctx context.Context, req *madtomv1.NoxChatLinkActionRequest) (*madtomv1.NoxChatLinkActionResponse, error) {
+	reply, err := s.bridgeClient.CallRpc("links_action", req, 15*time.Second)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%v", err)
+	}
+	var resp madtomv1.NoxChatLinkActionResponse
+	if err := json.Unmarshal(reply.Payload, &resp); err != nil {
+		resp.Error = fmt.Sprintf("decode: %v", err)
+	}
+	return &resp, nil
+}
+
 // Memory merge proposals (Studio review of one-profile-per-person merges)
 
 func (s *Server) ListMemoryMerges(ctx context.Context, req *madtomv1.NoxMemoryMergeListRequest) (*madtomv1.NoxMemoryMergeListResponse, error) {
