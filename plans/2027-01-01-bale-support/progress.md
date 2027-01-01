@@ -47,3 +47,6 @@
   (`tests/test_merged_tools.py`). Also fixed: `getChat` with incomplete gift types, Telegram asked about Bale users, بله in Persian.
 - The 17-hour channel check was not lost by this: on 2026-12-17 Nox recreated it and then deleted its preprocessor, which cancels
   the cron. The `preprocessor` tool now answers with `also_cancelled_crons`.
+- 2027-01-02: no upload to Bale had ever worked from the bots (seen with a GIF in a synced group): aiogram's `attach://` form was taken
+  for a web address. The probe and the fake server had hidden it: one uploads in the field itself, the other took both. The fake
+  server now refuses it too. Checked with the real server: GIF (and again by its id), photo, video, voice, audio, document, 12 MB.
