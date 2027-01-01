@@ -9,7 +9,9 @@
 - [x] 5. Merged conversation
 - [x] 6. MADTOM Studio
 - [ ] Probe with a real token (left: `/big`)
-- [ ] Live: test bot, GifSearcherBot, NoxChat
+- [x] Live: NoxChat on tp1
+- [ ] Live: GifSearcherBot (needs a Bale bot of its own)
+- [ ] Tried by hand on Bale: a reply, a GIF, a sticker, a voice note, `/sync` in a DM and a group
 
 ## Log
 - 2027-01-01: plan written. `tapi.bale.ai` answers from the dev box, tp1 and tp2. No Bale token yet. No code changed.
@@ -38,3 +40,5 @@
 - 2027-01-02: the token (@duckyaibot, DuckyAI stopped) becomes Nox's. Bale allows no new bots now, so GifSearcherBot stays on Telegram only.
 - 2027-01-02: GIF file ids checked with the real bot: fine in forms. `/sync` in a Bale group asks to be made an admin first. tp1: the same
   5 tests fail as on the live version; the database upgrade was rehearsed on a copy (0.6 s, three new tables, no row changed).
+- 2027-01-02 00:45 JST: NoxChat cf74c8d and the probe live on tp1, polling both messengers. The first start crashed on a missing export
+  (`links.load`, no test ran `main()`); fixed within a minute, and a test now checks such names.
