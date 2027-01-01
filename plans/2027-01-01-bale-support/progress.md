@@ -8,7 +8,7 @@
 - [x] 4. `/sync`, people, memory, files, VM
 - [x] 5. Merged conversation
 - [x] 6. MADTOM Studio
-- [ ] Probe with a real token
+- [ ] Probe with a real token (left: `/big`)
 - [ ] Live: test bot, GifSearcherBot, NoxChat
 
 ## Log
@@ -25,3 +25,16 @@
   Chats. NoxAI tests: 273 pass; Go `pkg/noxchat` passes; NoxChat and GifSearcherBot as before.
 - 2027-01-01: found while adding the badge: guest sessions on Telegram (ids from -8e15 down) counted as Bale. Fixed in `ids.py`.
 - At deploy, Studio needs the new probe and NoxChat; an old probe answers "unimplemented" on the Links tab only.
+- 2027-01-02: committed and pushed on `bale-support` in the three repos.
+- 2027-01-02: first probe run. As assumed: private id = user id, group ids positive (10 digits), message ids 5 digits, `/sync` and
+  `/sync@bot` arrive in groups, buttons, 4096 characters (Persian too), inline code and fences (web client). A plain member hears text, GIFs and
+  stickers that don't name the bot. Different: admins are hidden (403) from a bot that isn't one; no update on promotion or
+  re-adding; `file_unique_id` is empty on a GIF's `document`; `thumb` instead of `thumbnail`; `startgroup` loses its payload
+  (unused); `2 * 3 * 4` turns bold and loses its asterisks. All handled but the last, which waits for `/format` samples 1-8.
+- 2027-01-02: second probe run. Works: edits, photo, voice and sticker by file_id, download with exact sizes, uploaded GIFs keep their
+  bytes, 40 messages in 15 s without a refusal, web and Android render alike. Different, all handled: sendAnimation refuses a
+  GIF's file_id in a JSON request ("malformed request"), in a form it works, again and again (the bots send forms); voice durations in ms and `audio/ogg; codecs=opus`; voice and photo repeated as
+  `audio`/`document`; markers open only after a space; literal `2 * 3 * 4` needs a word joiner. Inline code renders, so it is used now.
+- 2027-01-02: the token (@duckyaibot, DuckyAI stopped) becomes Nox's. Bale allows no new bots now, so GifSearcherBot stays on Telegram only.
+- 2027-01-02: GIF file ids checked with the real bot: fine in forms. `/sync` in a Bale group asks to be made an admin first. tp1: the same
+  5 tests fail as on the live version; the database upgrade was rehearsed on a copy (0.6 s, three new tables, no row changed).
